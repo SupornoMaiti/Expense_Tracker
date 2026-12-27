@@ -20,23 +20,18 @@ for (const v of VIEWPORTS) {
         await page.screenshot({ path: `tests/screenshots/${v.width}x${v.height}-${route.replace('/', 'root')}.png` });
 
         // On mobile, the bottom nav and FAB should be visible
-        const nav = page.locator('nav').first();
-        const navVisible = await nav.isVisible();
-        
-        const fab = page.locator('button[aria-label="Add expense"]').first();
-        const fabVisible = await fab.isVisible();
+        const nav = page.locator('nav:visible').first();
+        const fab = page.locator('button[aria-label="Add expense"]:visible').first();
+        await expect(nav).toBeVisible();
+        await expect(fab).toBeVisible();
 
-        if (navVisible && fabVisible) {
-          const navBox = await nav.boundingBox();
-          const fabBox = await fab.boundingBox();
-          
-          if (navBox && fabBox) {
-            // Find the last focusable element in the main content to see if it's covered
-            // For simplicity, we just check that we can scroll to the bottom of the page
-            // and the FAB is positioned correctly above the nav.
-            expect(fabBox.y + fabBox.height).toBeLessThanOrEqual(navBox.y + 10);
-          }
-        }
+        const navBox = await nav.boundingBox();
+        const fabBox = await fab.boundingBox();
+        expect(navBox).not.toBeNull();
+        expect(fabBox).not.toBeNull();
+
+        // The fixed add-expense button should remain above the bottom navigation.
+        expect(fabBox!.y + fabBox!.height).toBeLessThanOrEqual(navBox!.y + 10);
       });
     }
   });
