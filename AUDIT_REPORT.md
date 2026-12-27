@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | AUDIT-01 | Medium | Money input validation | src/lib/money.ts:27-29 | Fixed (commit: `8fd33f2`, test: `parseDecimalToMinor rejects inputs with more than two decimal places`) |
 | AUDIT-02 | High | Dependency security | package.json, package-lock.json | Open (2026-12-27 `npm audit --omit=dev` reports 14 production-tree vulnerabilities; dependency changes require approval) |
-| AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Open (reproduced; regression test and fix pending) |
+| AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Fixed (commit: `b102a5f`, test: `allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding`) |
 
 ## Bugs
 
@@ -1018,7 +1018,7 @@ The previous AUDIT-02 verification was true for the earlier lockfile state, but 
 | ID | Severity | Area | file:line | Status |
 |---|---|---|---|---|
 | AUDIT-02 | High | Dependency security | package.json, package-lock.json | Open |
-| AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Open |
+| AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Fixed |
 
 ### AUDIT-03: Largest-remainder allocation can violate the exact-total invariant
 
@@ -1026,8 +1026,11 @@ The previous AUDIT-02 verification was true for the earlier lockfile state, but 
 - Reproduction: With total `7960998201786367` and weights `[586508581, 431384817]`, the current allocation calculation produces `[4587114689856034, 3373883511930334]`; their sum is `7960998201786368`, one minor unit more than the input.
 - Root cause: `totalAmountMinor * (weight / totalWeight)` uses binary floating-point arithmetic for money at `src/domain/allocation.ts:28`; the correction loop only handles positive differences at lines 54-57.
 - Impact: Splits can charge a combined amount that does not equal the original total, violating the app's ledger invariant.
-- Regression test: Pending (must fail before the fix).
-- Fix/commit: Pending.
+- Regression test: `src/domain/__tests__/allocation.test.ts` → `allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding`.
+- Regression test first failed with expected total `7960998201786367`, received `7960998201786368`.
+- Fix: use BigInt integer ratios/remainders rather than floating-point proportional money calculations, rejecting amounts that cannot be represented as safe integer minor units and invalid weights.
+- Commit: `b102a5f017579401472b3415264f9c71998ff5ef` (`fix(money): preserve exact total in allocation [AUDIT-03]`).
+- Verification: regression test passes, targeted allocation file is 7/7, full Vitest suite is 94/94, TypeScript check exits 0, and CodeQL reports 0 alerts.
 
 ### AUDIT-02 current evidence
 
@@ -1236,6 +1239,54 @@ src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixe
 |---|---|---|
 | AUDIT-01 | Fixed | Prior regression test and commit `8fd33f2`; retained from prior audit. |
 | AUDIT-02 | Open | Current `npm audit --omit=dev` exits 1; dependency change approval required. |
-| AUDIT-03 | Open | Exact-total allocation defect reproduced; regression test/fix pending. |
+| AUDIT-03 | Fixed | Exact integer allocation; commit `b102a5f017579401472b3415264f9c71998ff5ef`; regression test `conserves a safe-integer total when proportional weights cause floating-point rounding`. |
 
-Verdict at this stage: **Not ready**.
+### Fix verification outputs
+
+#### Failing regression test before the fix
+
+```text
+× src/domain/__tests__/allocation.test.ts > allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding
+  → expected 7960998201786368 to be 7960998201786367 // Object.is equality
+
+ FAIL  src/domain/__tests__/allocation.test.ts > allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding
+AssertionError: expected 7960998201786368 to be 7960998201786367 // Object.is equality
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 passed (7)
+```
+
+#### Targeted test after the fix
+
+```text
+✓ src/domain/__tests__/allocation.test.ts > allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding
+✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits exactly among 3 equal parts (100 -> 34, 33, 33)
+✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits 1 paisa among 3 people
+✓ src/domain/__tests__/allocation.test.ts > calculateShares > calculates percentage accurately and assigns remainders
+✓ src/domain/__tests__/allocation.test.ts > calculateShares > throws on exact split if total does not match
+✓ src/domain/__tests__/allocation.test.ts > calculateShares > accepts exact splits that match exactly
+✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits using shares accurately
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  15:13:46
+   Duration  325ms (transform 46ms, setup 28ms, tests 13ms, import 9ms, worker 4ms)
+```
+
+#### Full Vitest suite after the fix
+
+```text
+Test Files  21 passed (21)
+     Tests  94 passed (94)
+  Start at  15:13:53
+ Duration  4.72s (environment 33%, import 30%, tests 23%, transform 9%, setup 5%, worker 1%)
+```
+
+#### CodeQL
+
+```text
+Analysis Result for 'javascript'. Found 0 alerts:
+- **javascript**: No alerts found.
+```
+
+Verdict before final rerun: **Not ready** (AUDIT-02 remains open pending approval; the mandated `npx knip` exits 1).
