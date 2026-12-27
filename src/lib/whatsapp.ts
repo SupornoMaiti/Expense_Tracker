@@ -188,7 +188,7 @@ export async function sendWhatsAppReminder(
   }
 ): Promise<boolean> {
   const result = buildReminderMessage(friend, myId, expenses, settlements, settings, settings.defaultCurrency);
-  if (!result) return false;
+  if (!result || result.totalPending <= 0) return false;
 
   const waLink = getWhatsAppLink(result.message, friend.phone);
   if (!waLink) return false;

@@ -271,5 +271,50 @@ Total: You owe me ₹500.00`
       expect(reminders[0].amountMinor).toBe(25000);
       expect(openedLink).toContain('https://wa.me');
     });
+
+    it('does not open or log a reminder when the friend does not owe money', async () => {
+      let openCount = 0;
+      const reminders: Reminder[] = [];
+      const localDeps = {
+        ...deps,
+        openLink: () => { openCount++; },
+        logReminder: async (rem: Reminder) => { reminders.push(rem); },
+      };
+      const negativeBalanceExpense: Expense = {
+        id: 'e-negative',
+        groupId: null,
+        description: 'Lunch',
+        amountMinor: 50000,
+        currency: 'INR',
+        date: '2026-01-01',
+        categoryId: 'c1',
+        notes: '',
+        splitType: 'equal',
+        payers: [{ personId: 'p1', amountMinor: 50000 }],
+        shares: [
+          { personId: 'myId', amountMinor: 25000 },
+          { personId: 'p1', amountMinor: 25000 },
+        ],
+        participantIds: ['myId', 'p1'],
+        createdAt: '2026-01-01T10:00:00Z',
+        updatedAt: '',
+        deletedAt: null,
+      };
+
+      const zeroResult = await sendWhatsAppReminder(person, 'myId', [], [], settings, localDeps);
+      const negativeResult = await sendWhatsAppReminder(
+        person,
+        'myId',
+        [negativeBalanceExpense],
+        [],
+        settings,
+        localDeps,
+      );
+
+      expect(zeroResult).toBe(false);
+      expect(negativeResult).toBe(false);
+      expect(openCount).toBe(0);
+      expect(reminders).toHaveLength(0);
+    });
   });
 });
