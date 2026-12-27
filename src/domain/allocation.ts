@@ -17,43 +17,68 @@ export function allocateLargestRemainder(
   weights: number[] // must correspond 1:1 with participants
 ): ExpenseShare[] {
   if (participants.length === 0) return [];
-  
-  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-  if (totalWeight <= 0) {
+
+  if (!Number.isSafeInteger(totalAmountMinor) || totalAmountMinor < 0) {
+    throw new Error('Total amount must be a non-negative safe integer');
+  }
+  if (weights.length !== participants.length) {
+    throw new Error('Weights must correspond 1:1 with participants');
+  }
+
+  const parsedWeights = weights.map(weight => {
+    if (!Number.isFinite(weight) || weight < 0) {
+      throw new Error('Weights must be finite and non-negative');
+    }
+
+    const [coefficient, exponentText] = weight.toString().toLowerCase().split('e');
+    const exponent = exponentText ? Number(exponentText) : 0;
+    const [integerPart, fractionalPart = ''] = coefficient.split('.');
+    const scale = fractionalPart.length - exponent;
+    const integer = BigInt(integerPart + fractionalPart);
+
+    return scale <= 0
+      ? { value: integer * (10n ** BigInt(-scale)), scale: 0 }
+      : { value: integer, scale };
+  });
+  const maxScale = Math.max(...parsedWeights.map(weight => weight.scale));
+  const integerWeights = parsedWeights.map(weight =>
+    weight.value * (10n ** BigInt(maxScale - weight.scale))
+  );
+  const totalWeight = integerWeights.reduce((sum, weight) => sum + weight, 0n);
+  if (totalWeight <= 0n) {
     throw new Error('Total weight must be greater than 0');
   }
 
-  // Calculate proportional amounts and remainders
+  // Use integer arithmetic so proportional amounts cannot round across a minor unit.
   const allocations = participants.map((p, index) => {
-    const proportion = totalAmountMinor * (weights[index] / totalWeight);
-    const floorAmount = Math.floor(proportion);
-    const remainder = proportion - floorAmount;
+    const numerator = BigInt(totalAmountMinor) * integerWeights[index];
+    const floorAmount = numerator / totalWeight;
+    const remainder = numerator % totalWeight;
     
     return {
       personId: p.personId,
       rawValue: p.rawValue,
       floorAmount,
       remainder,
-      amountMinor: floorAmount, // initial assignment
+      amountMinor: floorAmount,
     };
   });
 
-  const sumFloor = allocations.reduce((sum, a) => sum + a.floorAmount, 0);
-  const difference = totalAmountMinor - sumFloor;
+  const sumFloor = allocations.reduce((sum, a) => sum + a.floorAmount, 0n);
+  const difference = BigInt(totalAmountMinor) - sumFloor;
 
   // Sort by remainder descending, then personId ascending to break ties
   allocations.sort((a, b) => {
-    // If difference > 0, we want largest remainders first
     if (a.remainder !== b.remainder) {
-      return b.remainder - a.remainder;
+      return a.remainder > b.remainder ? -1 : 1;
     }
     // Stable tie-breaking
     return a.personId.localeCompare(b.personId);
   });
 
   // Distribute the remaining minor units
-  for (let i = 0; i < difference; i++) {
-    allocations[i].amountMinor += 1;
+  for (let i = 0n; i < difference; i++) {
+    allocations[Number(i)].amountMinor += 1n;
   }
 
   // Return to original order by returning exactly what was passed in but mapping to shares
@@ -63,7 +88,7 @@ export function allocateLargestRemainder(
 
   return allocations.map(a => ({
     personId: a.personId,
-    amountMinor: a.amountMinor,
+    amountMinor: Number(a.amountMinor),
     rawValue: a.rawValue
   }));
 }
