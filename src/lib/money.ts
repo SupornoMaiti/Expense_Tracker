@@ -24,8 +24,8 @@ export function parseDecimalToMinor(input: string): number {
   const intPart = match[1];
   let decPart = match[2] || '';
   
-  // Truncate or pad decimal to 2 places
-  if (decPart.length > 2) decPart = decPart.substring(0, 2);
+  // Reject precision beyond 2 decimal places for money inputs
+  if (decPart.length > 2) return NaN;
   if (decPart.length === 1) decPart += '0';
   if (decPart.length === 0) decPart = '00';
   
@@ -40,6 +40,17 @@ export function parseDecimalToMinor(input: string): number {
   if (minor > Number.MAX_SAFE_INTEGER) return NaN;
   
   return minor;
+}
+
+export function formatMinorForInput(minor: number): string {
+  if (!Number.isSafeInteger(minor) || minor < 0) {
+    throw new Error('Amount must be a non-negative safe integer');
+  }
+
+  const amount = BigInt(minor);
+  const whole = amount / 100n;
+  const fractional = (amount % 100n).toString().padStart(2, '0');
+  return `${whole}.${fractional}`;
 }
 
 function getLocaleForCurrency(currency: string): string {

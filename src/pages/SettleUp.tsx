@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DatePicker } from '@/components/ui/DatePicker';
-import { formatMoney, parseDecimalToMinor } from '../lib/money';
+import { formatMinorForInput, formatMoney, parseDecimalToMinor } from '../lib/money';
 import { getTodayISODate } from '../lib/date';
 import { toast } from 'sonner';
 
@@ -50,7 +50,7 @@ export default function SettleUp() {
   const [notes, setNotes] = useState<string>('');
 
   const payerType = userPayerType ?? (netBalance < 0 ? 'me' : 'friend');
-  const amountStr = userAmountStr ?? (netBalance !== 0 ? (Math.abs(netBalance) / 100).toFixed(2) : '');
+  const amountStr = userAmountStr ?? (netBalance !== 0 ? formatMinorForInput(Math.abs(netBalance)) : '');
 
   if (person === undefined || me === undefined || expenses === undefined || settlements === undefined || settingsArray === undefined) {
     return (
@@ -152,7 +152,7 @@ export default function SettleUp() {
               onClick={() => {
                 if (isOwed) setUserPayerType('friend');
                 if (isOwing) setUserPayerType('me');
-                setUserAmountStr((fullOutstandingMinor / 100).toFixed(2));
+                setUserAmountStr(formatMinorForInput(fullOutstandingMinor));
               }}
               className="text-xs h-7"
             >

@@ -1,5 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { calculateShares } from '../allocation';
+import { allocateLargestRemainder, calculateShares } from '../allocation';
+
+describe('allocateLargestRemainder', () => {
+  it('conserves a safe-integer total when proportional weights cause floating-point rounding', () => {
+    const total = 7960998201786367;
+    const shares = allocateLargestRemainder(
+      total,
+      [{ personId: 'a' }, { personId: 'b' }],
+      [586508581, 431384817]
+    );
+
+    expect(shares.reduce((sum, share) => sum + share.amountMinor, 0)).toBe(total);
+  });
+});
 
 describe('calculateShares', () => {
   it('splits exactly among 3 equal parts (100 -> 34, 33, 33)', () => {

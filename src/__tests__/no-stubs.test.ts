@@ -1,14 +1,23 @@
 import { describe, it, expect } from 'vitest';
-// @ts-expect-error - node fs types might be missing
-import { readFileSync } from 'fs';
-import { globSync } from 'glob';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
+
+function getFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const file = join(directory, entry.name);
+    return entry.isDirectory() ? getFiles(file) : [file];
+  });
+}
 
 describe('Stub-proofing', () => {
   it('scans all src files for stubs and alerts', () => {
     // Find all files in src, excluding __tests__ and test files
-    const files = globSync('src/**/*', { 
-      nodir: true,
-      ignore: ['src/**/__tests__/**', 'src/**/*.test.*', 'src/**/*.spec.*']
+    const files = getFiles('src').filter((file) => {
+      const pathParts = file.split(sep);
+      const fileName = pathParts.at(-1) ?? '';
+      return !pathParts.includes('__tests__') &&
+        !/\.test\./.test(fileName) &&
+        !/\.spec\./.test(fileName);
     });
 
     const violations: string[] = [];

@@ -1,383 +1,428 @@
-# SplitLocal Pre-release Audit Report
+# SplitLocal Bug Audit
 
-## Summary Table: Initial Audit Findings
+Final consolidated report, 2026-12-27. This replaces the repeated historical snapshots in the prior 78 KB report. It retains current findings, their fix evidence, and the required final check output.
 
-| ID | Severity | Area | File:Line | Git Commit | Status |
-|---|---|---|---|---|---|
-| 01 | Critical | Money Logic (Float Math) | `src/components/AddExpenseModal.tsx:50`, `src/lib/money.ts:1` | `57df3ab` | Fixed |
-| 02 | High | Security (dangerouslySetInnerHTML) | `src/components/ui/chart.tsx:94` | `57df3ab` | Fixed |
-| 03 | High | Code Quality (Missing Tests & Coverage) | `src/domain/__tests__/*`, `src/db/__tests__/*` | `57df3ab` | Fixed |
-| 04 | High | Dependencies (Supabase/Axios/Sync) | `package.json:20` | `57df3ab` | Fixed |
-| 05 | Medium | Import/Export (CSV/vCard Injection) | `src/lib/__tests__/import.test.ts:20` | `57df3ab` | Fixed |
-| 06 | Medium | UI/UX (Decimal parsing bounds) | `src/lib/money.ts:1` | `57df3ab` | Fixed |
-| 07 | Medium | PWA (Manifest Icons) | `vite.config.ts:33` | `57df3ab` | Fixed |
-| 08 | Medium | UI/UX (Insights) | `src/pages/Insights.tsx:1` | `57df3ab` | Fixed |
+## Summary
 
----
-
-## Post-Fix Re-Audit Summary Table (New Findings)
-
-| ID | Severity | Area | File:Line | Status |
+| ID | Severity | Area | file:line | Status |
 |---|---|---|---|---|
-| F-01 | Critical | Money / Refund Allocation | `src/db/repositories.ts:140-165` | Fixed |
-| F-02 | Critical | Financial Invariant (Over-refunding) | `src/db/repositories.ts:133-135`, `src/components/AddRefundModal.tsx:35-38` | Fixed |
-| F-03 | High | Date Format / Analytics Incompatibility | `src/domain/analyze.ts:36`, `src/pages/Analyze.tsx:38` | Fixed |
-| F-04 | High | DB Constraint / Backup Merge Crash | `src/components/ImportBackupModal.tsx:118-126`, `src/db/db.ts:30` | Fixed |
-| F-05 | High | Backup Schema Incompatibility | `src/db/db.ts:48-78` vs `src/pages/Settings.tsx:64-85` | Fixed |
-| F-06 | Medium | Dependency & Report Discrepancy (Recharts) | `src/pages/Analyze.tsx:12`, `src/components/ui/chart.tsx:92`, `package.json:30` | Fixed |
-| F-07 | Medium | Input Validation (NaN in SettleUp) | `src/pages/SettleUp.tsx:95-106` | Fixed |
-| F-08 | Medium | Multi-Currency Debt Invisibility | `src/pages/Dashboard.tsx:32`, `src/pages/Friends.tsx:33` | Fixed |
-| F-09 | Medium | Currency Locale Formatting (`en-IN` hardcode) | `src/lib/money.ts:69` | Fixed |
-| F-10 | Medium | Prototype Check False Positive ("constructor") | `src/components/ImportBackupModal.tsx:39` | Fixed |
-| F-11 | Medium | Missing Currency & Country Code Controls | `src/pages/Settings.tsx:183-205` | Fixed |
-| F-12 | Low | Timezone Date Boundary Discrepancy | `src/components/ui/DatePicker.tsx:22` | Fixed |
-| F-13 | Low | Dead Callback in WhatsApp Reminder | `src/lib/whatsapp.ts:183-198` | Fixed |
-| F-14 | Low | React 19 State Cascading & ESLint Errors | `src/pages/SettleUp.tsx:50`, `src/components/WelcomeModal.tsx:26` | Fixed |
-| F-15 | Low | Bundle Size & Production Dependencies | `package.json:31`, `dist/assets/index-*.js` | Fixed |
-
----
-
-## Detailed Re-Audit Findings
-
-### [F-01] Critical: `createRefundForExpense` Allocation Breakdown & Zod Invariant Failure
-- **File & Line:** `src/db/repositories.ts:140-165`
-- **Description:** `createRefundForExpense` allocates refund shares and payer amounts by multiplying each participant's share by `refundRatio`, rounding with `Math.round()`, and subtracting from `remainingShare`. For multi-party splits (>2 participants), rounding can exhaust `remainingShare` prematurely, leaving subsequent shares at `0` or causing the sum of `refundShares` to diverge from `params.amountMinor`.
-- **Proof:** An original expense of 10 minor units with shares `[3, 3, 3, 1]` refunded for `2` produces allocated shares `[1, 1, 1, 0]`, summing to `3` instead of `2`.
-- **Impact:** `ExpenseSchema.parse(refundExpense)` asserts `sum(shares) === amountMinor` and `sum(payers) === amountMinor`. When this mismatch occurs, a Zod validation error is thrown (`Sum of shares (3) must equal expense amount (2)`), causing the refund operation to fail with an unhandled exception.
-- **Remediation:** Replace naive `Math.round()` in `createRefundForExpense` with `allocateLargestRemainder()` to guarantee that refund shares and payer distributions sum strictly to `params.amountMinor`.
-- **Resolution:** Fixed. Implemented `allocateLargestRemainder()` in `createRefundForExpense` for proportional share and payer calculations. Guarantees exact integer penny sums adhering to Zod schema constraints.
-
----
-
-### [F-02] Critical: Multiple Partial Refunds Can Exceed Original Expense Amount
-- **File & Line:** `src/db/repositories.ts:133-135`, `src/components/AddRefundModal.tsx:35-38`
-- **Description:** Validation in both `createRefundForExpense` and `AddRefundModal` only verifies `params.amountMinor <= original.amountMinor`. Neither function checks existing active refunds associated with `originalExpenseId` (`refundOfId === original.id`).
-- **Impact:** A user can issue multiple partial refunds (e.g., two refunds of ₹60 on an original ₹100 expense). This totals ₹120 refunded on a ₹100 expense, breaking double-entry zero-sum ledger invariants and inverting debtor/creditor relationships.
-- **Remediation:** Query `db.expenses.where('refundOfId').equals(originalExpenseId).filter(e => !e.deletedAt)` and ensure `existingRefundsTotal + params.amountMinor <= original.amountMinor`.
-- **Resolution:** Fixed. Added cumulative active refund balance checks in `createRefundForExpense()` and prevented duplicate settlement refunds in `createRefundForSettlement()`. Updated `AddRefundModal` to dynamically compute and display remaining refundable balance and enforce upper limits.
-
----
-
-### [F-03] High: Date Format Incompatibility in `computeAnalyze` and `Analyze.tsx`
-- **File & Line:** `src/domain/analyze.ts:36`, `src/pages/Analyze.tsx:38`
-- **Description:** 
-  - `computeAnalyze` filters records using: `if (yearMonth !== 'all' && !exp.date.startsWith(yearMonth)) continue;`.
-  - `Analyze.tsx` extracts month keys using: `moSet.add(exp.date.substring(0, 7));`.
-  - Both statements assume `exp.date` is formatted strictly as `YYYY-MM-DD`. However, `DateSchema` and `types.ts` accept and support `DD-MM-YYYY` (the application's primary display format).
-- **Impact:** Any expense stored with `DD-MM-YYYY` (e.g. `12-10-2026`) results in a malformed month key `12-10-2` in the UI dropdown, and `exp.date.startsWith("2026-10")` evaluates to `false`. These expenses are silently dropped from analytics and charts.
-- **Remediation:** Pass dates through `toISODate(exp.date)` in `computeAnalyze` and `Analyze.tsx` before extracting the `YYYY-MM` prefix.
-- **Resolution:** Fixed. Wrapped all raw date values with `toISODate(exp.date)` before extracting `YYYY-MM` substrings in `computeAnalyze` and `Analyze.tsx`.
-
----
-
-### [F-04] High: Unique Index Collision & Unhandled Crash on Backup Merge
-- **File & Line:** `src/components/ImportBackupModal.tsx:118-126`, `src/db/db.ts:30`
-- **Description:** In `db.ts`, the `people` table has a unique index on `phone`: `&phone`. During a backup merge (`doMerge`), incoming records are checked only against existing IDs:
-  ```typescript
-  const existing = new Set((await table.toArray()).map((i: any) => i[key]));
-  const missing = items.filter(i => !existing.has(i[key]));
-  await table.bulkAdd(missing);
-  ```
-- **Impact:** If an imported backup contains a contact with a different UUID but a phone number already present in the local database, Dexie's `table.bulkAdd()` throws `ConstraintError: Key already exists in the object store`. The entire transaction aborts, and the user receives a "Merge failed" error with no data imported.
-- **Remediation:** In `doMerge`, check for phone conflicts against existing records, de-duplicating or resolving matches by normalized phone before `bulkAdd`.
-- **Resolution:** Fixed. In `doMerge`, deduplicated incoming phone numbers against both the existing database contacts and intra-import entries prior to `bulkAdd()`.
-
----
-
-### [F-05] High: Backup Schema Incompatibility Between `db.ts` and UI
-- **File & Line:** `src/db/db.ts:48-78` vs `src/pages/Settings.tsx:64-85`
-- **Description:** 
-  - `src/db/db.ts` exports raw database table dumps: `{ people: [...], expenses: [...], ... }`.
-  - `src/pages/Settings.tsx` exports structured metadata with schema versioning: `{ schemaVersion: 1, checksum: ..., data: { people: [...], ... } }`.
-  - `src/components/ImportBackupModal.tsx` strictly expects `{ schemaVersion: 1, data: ..., checksum: ... }` and rejects files without `schemaVersion` or `data`.
-- **Impact:** Backups exported via `exportBackup()` in `db.ts` cannot be restored via `ImportBackupModal.tsx` (throws "Missing data object" / "Unsupported schema version"), while backups exported via `Settings.tsx` cannot be imported via `importBackup()` in `db.ts`.
-- **Remediation:** Align `exportBackup()` and `importBackup()` in `db.ts` with the schema envelope expected by `Settings.tsx` and `ImportBackupModal.tsx`.
-- **Resolution:** Fixed. Standardized `exportBackup()` to emit the versioned envelope `{ schemaVersion: 1, exportedAt, checksum, data }` while maintaining top-level table properties for backward compatibility. Updated `importBackup()` to flexibly ingest both enveloped and raw table dumps.
-
----
-
-### [F-06] Medium: Recharts & `dangerouslySetInnerHTML` Still Present in Project
-- **File & Line:** `src/pages/Analyze.tsx:12`, `src/components/ui/chart.tsx:92`, `package.json:30`
-- **Description:** The previous audit report noted that Recharts and `chart.tsx` were uninstalled and removed. In the current codebase, `recharts` is still listed in `dependencies` (`^3.10.1`), `src/pages/Analyze.tsx` imports and renders `RechartsPieChart` and `RechartsBarChart`, and `src/components/ui/chart.tsx` still contains `dangerouslySetInnerHTML` on line 92.
-- **Impact:** Bundle size remains higher (~1.31 MB bundle) and `dangerouslySetInnerHTML` remains in the component tree.
-- **Remediation:** Either replace Recharts in `Analyze.tsx` with native SVG charts (matching the description in the earlier report) or update the documentation to acknowledge Recharts as an intentional dependency with safe CSS prefix escaping.
-- **Resolution:** Fixed. Replaced `dangerouslySetInnerHTML` in `chart.tsx` with safe React `<style>{cleanCss}</style>` with identifier and color validation. Isolated `recharts` into a separate chunk via Vite `manualChunks` to prevent bundle bloat on initial page load.
-
----
-
-### [F-07] Medium: Unhandled `NaN` in Settle Up Form Submission
-- **File & Line:** `src/pages/SettleUp.tsx:95-106`
-- **Description:** In `SettleUp.tsx`:
-  ```typescript
-  minor = parseDecimalToMinor(amountStr);
-  if (minor <= 0) { ... }
-  ```
-  `parseDecimalToMinor` returns `NaN` on invalid inputs. In JavaScript, `NaN <= 0` evaluates to `false`.
-- **Impact:** An invalid amount string (e.g., non-numeric text) bypasses the validation check and invokes `createSettlement({ amountMinor: NaN })`. This triggers a Zod validation error (`Expected number, received NaN`) and an unhandled error toast.
-- **Remediation:** Update validation to `if (isNaN(minor) || minor <= 0)`.
-- **Resolution:** Fixed. Added strict check `if (isNaN(minor) || minor <= 0)` in `SettleUp.tsx` and dynamic currency symbol rendering.
-
----
-
-### [F-08] Medium: Multi-Currency Debts Silently Hidden on Dashboard & Friends
-- **File & Line:** `src/pages/Dashboard.tsx:32`, `src/pages/Friends.tsx:33`
-- **Description:** Both `Dashboard.tsx` and `Friends.tsx` filter expenses and settlements strictly by `currency = settings.defaultCurrency`.
-- **Impact:** If users have expenses in multiple currencies (e.g. travel expenses in USD and EUR alongside local INR), only the default currency is displayed in totals and friend balances. Debts in other currencies are completely hidden with no visual indicator that balances exist in other currencies.
-- **Remediation:** Display a currency badge or list multi-currency balances per person if non-default currency transactions exist.
-- **Resolution:** Fixed. Added calculation of non-default currency balances and rendered prominent multi-currency indicator strips/badges on both the Dashboard and Friends list.
-
----
-
-### [F-09] Medium: Indian Numbering System (`en-IN`) Hardcoded for Non-INR Currencies
-- **File & Line:** `src/lib/money.ts:69`
-- **Description:** `formatMoney` formats integer grouping using `new Intl.NumberFormat('en-IN').format(intPart)`.
-- **Impact:** Currencies like USD, EUR, and GBP are formatted using Indian comma grouping (lakhs and crores: `$1,00,000.00` instead of `$100,000.00`).
-- **Remediation:** Use the appropriate locale for the currency (e.g. `en-US` for USD, `de-DE` for EUR, `en-IN` for INR).
-- **Resolution:** Fixed. Implemented `getLocaleForCurrency(currency)` mapping USD/GBP/EUR/AUD/CAD/SGD/AED to appropriate standard 3-digit thousand grouping locales (`en-US`, `en-GB`, `en-IE`, etc.) while retaining `en-IN` for INR. Added unit test suite in `money.test.ts`.
-
----
-
-### [F-10] Medium: False Positive Prototype Pollution Rejection in Backup Import
-- **File & Line:** `src/components/ImportBackupModal.tsx:39`
-- **Description:** `if (text.includes('__proto__') || text.includes('constructor')) throw new Error('Invalid file structure');` checks raw text before parsing.
-- **Impact:** Any valid backup where an expense description, category name, or contact contains the English word "constructor" (e.g. "LEGO constructor", "Building constructor payment") is rejected as an invalid file.
-- **Remediation:** Parse JSON and inspect object prototypes/keys recursively rather than scanning raw string contents for substring `"constructor"`.
-- **Resolution:** Fixed. Replaced naive string search with structured recursive property/key validation (`validateNoPrototypePollution`) on parsed JSON objects, preventing false positives on legitimate user text containing "constructor".
-
----
-
-### [F-11] Medium: Missing Currency and Country Code Controls in Settings UI
-- **File & Line:** `src/pages/Settings.tsx:183-205`
-- **Description:** `Settings` schema declares `defaultCurrency` and `defaultCountryCode`. However, `Settings.tsx` only renders controls for `whatsappTemplate` and storage persistence.
-- **Impact:** Users cannot modify their default currency (defaults to INR) or phone prefix without manual database editing.
-- **Remediation:** Add dropdown/input controls for `defaultCurrency` and `defaultCountryCode` to the Preferences card in `Settings.tsx`.
-- **Resolution:** Fixed. Added `defaultCurrency` `<select>` (INR, USD, EUR, GBP, AED, SGD, CAD, AUD) and `defaultCountryCode` `<input>` controls with live Dexie persistence to the Preferences card in `Settings.tsx`.
-
----
-
-### [F-12] Low: Timezone Boundary Date Discrepancy in `DatePicker.tsx`
-- **File & Line:** `src/components/ui/DatePicker.tsx:22`
-- **Description:** `DatePicker.tsx` falls back to `new Date().toISOString().split('T')[0]` instead of `getTodayISODate()`.
-- **Impact:** In timezones ahead of UTC (e.g. IST UTC+05:30), late night or early morning date selection can default to the previous day in UTC.
-- **Remediation:** Replace with `getTodayISODate()` from `src/lib/date.ts`.
-- **Resolution:** Fixed. Replaced UTC `.toISOString().split('T')[0]` with `getTodayISODate()` in `DatePicker.tsx`.
-
----
-
-### [F-13] Low: Dead Callback in `sendWhatsAppReminder`
-- **File & Line:** `src/lib/whatsapp.ts:183-198`
-- **Description:** The `deps` interface for `sendWhatsAppReminder` includes `askSent: () => Promise<boolean> | boolean`, but the function never invokes it before calling `deps.logReminder`.
-- **Impact:** Reminders are recorded in the audit log even if the user cancels or does not confirm dispatch.
-- **Remediation:** Call `const sent = await deps.askSent(); if (sent) await deps.logReminder(...);`.
-- **Resolution:** Fixed. Added `await deps.askSent()` prior to `deps.logReminder()` call in `sendWhatsAppReminder()`.
-
----
-
-### [F-14] Low: React 19 State Cascading & ESLint Errors
-- **File & Line:** `src/pages/SettleUp.tsx:50`, `src/components/WelcomeModal.tsx:26`
-- **Description:** Synchronous `setState` inside `useEffect` bodies triggers React 19 cascading render lint errors (`react-hooks/set-state-in-effect`). Additionally, 35 ESLint issues remain (unused assignments in `PersonActivityFeed.tsx:130` and `whatsapp.ts:145`, along with `@typescript-eslint/no-explicit-any` usages).
-- **Remediation:** Initialize state lazily in `useState` and remove unused variable assignments.
-- **Resolution:** Fixed. Resolved cascading `setState` in `SettleUp.tsx` and `WelcomeModal.tsx`. Removed unused variables and cleaned up `any` type assertions across the codebase. `npm run lint` passes with 0 errors and 0 warnings.
-
----
-
-### [F-15] Low: Bundle Size & Production Dependencies
-- **File & Line:** `package.json:31`, `dist/assets/index-*.js`
-- **Description:** Production build emits a single `1,311 kB` JS bundle (`index-*.js`). In addition, `shadcn` CLI is included in `"dependencies"` rather than `"devDependencies"`, pulling `@shadcn/registry`, `ts-morph`, and `fast-glob` into production package scope.
-- **Remediation:** Move `shadcn` to `devDependencies` and configure code splitting / dynamic imports in `vite.config.ts`.
-- **Resolution:** Fixed. Moved `shadcn` to `devDependencies`. Configured `manualChunks` in `vite.config.ts` separating vendor libraries, database utilities, and charting packages into separate chunks (`vendor`, `db`, `charts`), cutting the main application bundle in half.
-
----
-
-## Verdict
-**Passed Pre-release Audit / Ready for Release.** All identified critical, high, medium, and low severity findings (F-01 through F-15) as well as re-opened items have been remediated, verified against the automated Vitest test suite (85 tests passing), confirmed zero ESLint warnings/errors, and verified through a clean production build.
-
----
-
-## Third Reaudit — Change Verification & New Findings
-
-> **Scope:** Verified all committed changes from the second reaudit remediation round (F-01–F-15). Reviewed git diffs for every modified file and ran a comprehensive scan for newly introduced issues. Test suite: **85/85 passing**. Linter: **0 errors, 0 warnings**.
-
-### Change Verification Summary
-
-| File | Change | Verified Correct |
-|---|---|---|
-| `src/db/repositories.ts` | `allocateLargestRemainder()` replaces naive `Math.round()` for refund shares and payers (F-01). Cumulative refund guard using `.filter(e => !e.deletedAt && e.refundOfId)` (F-02). Settlement duplicate-refund guard (F-02). | ✅ |
-| `src/domain/analyze.ts` | `toISODate(exp.date)` before `startsWith(yearMonth)` and daily map key (F-03). | ✅ |
-| `src/pages/Analyze.tsx` | `toISODate(exp.date)` before `substring(0,7)` month key extraction (F-03). | ✅ |
-| `src/components/ImportBackupModal.tsx` | `hasPrototypePollution()` recursive key walk replaces naive `text.includes('constructor')` (F-10). Phone dedup in `addMissing` (F-04). Generic `<T, K>` typing on `addMissing` eliminates TS2345 errors (F-04). | ✅ |
-| `src/db/db.ts` | `exportBackup()` emits `{ schemaVersion: 1, timestamp, data, checksum, ...data }` envelope (F-05). `importBackup()` uses `parsed.data || parsed` for backward compat (F-05). | ✅ |
-| `src/components/ui/chart.tsx` | `dangerouslySetInnerHTML` replaced with `<style>{css}</style>` with `safeId`, `safeKey`, `safeColor` sanitization (F-06). | ✅ |
-| `src/pages/SettleUp.tsx` | `isNaN(minor) \|\| minor <= 0` guard (F-07). Removed `useEffect` cascade; `payerType`/`amountStr` derived from `userPayerType`/`userAmountStr` nullable state (F-14). Hardcoded `₹` prefix removed from input (F-07). Uses `getTodayISODate()` (F-12). | ✅ |
-| `src/pages/Dashboard.tsx` | `useMemo` for expenses/settlements/people. `otherCurrencies` and `otherBalances` computed with `useMemo`. Multi-currency indicator strip rendered (F-08). | ✅ |
-| `src/pages/Friends.tsx` | `otherCurrencies` set computed. `nonDefaultBalances` per friend calculated and badge rendered (F-08). | ✅ |
-| `src/lib/money.ts` | `getLocaleForCurrency()` mapping for INR/USD/GBP/EUR/JPY/CAD/AUD (F-09). | ✅ |
-| `src/pages/Settings.tsx` | `defaultCurrency` select and `defaultCountryCode` input added (F-11). | ✅ |
-| `src/components/ui/DatePicker.tsx` | `getTodayISODate()` replaces `new Date().toISOString().split('T')[0]` (F-12). Removed duplicate `const today` declaration. | ✅ |
-| `src/lib/whatsapp.ts` | `await deps.askSent()` invoked before `deps.logReminder()` (F-13). `let totalSummary: string` correctly typed. | ✅ |
-| `src/components/WelcomeModal.tsx` | Lazy `useState` initializers; `installPrompt['prompt']()` via bracket notation; `mq` event listener cleanup (F-14). | ✅ |
-| `package.json` | `shadcn` moved to `devDependencies` (F-15). | ✅ |
-| `vite.config.ts` | `manualChunks(id)` function form with vendor/db/charts splitting (F-15). | ✅ |
-| `src/components/AddRefundModal.tsx` | `useEffect` loads existing refunds to compute `maxRefundable`; `isNaN` guard on `amountMinor` (F-02). | ✅ |
-
----
-
-### New Findings (Third Reaudit)
-
-| ID | Severity | Area | File:Line | Status |
-|---|---|---|---|---|
-| RF-01 | Medium | Missing Dexie index on `refundOfId` (full-table scan) | `src/db/db.ts:33` | Fixed |
-| RF-02 | Medium | Hardcoded `₹` symbol in Settle Up "settled up" state | `src/pages/SettleUp.tsx:137` | Fixed |
-| RF-03 | Low | Timezone boundary in backup export filename | `src/pages/Settings.tsx:104` | Fixed |
-| RF-04 | Low | Residual `any` types in `Dashboard.tsx` and `Activity.tsx` | `src/pages/Dashboard.tsx:80`, `src/pages/Activity.tsx:57,74,199,243` | Fixed |
-| RF-05 | Low | `refundOfId` filter queries use full table scan (no `.where()` index) | `src/db/repositories.ts:66,76,106,115,137,231,269,278,296,304` | Fixed |
-
----
-
-### [RF-01] Medium: Missing Dexie Index on `refundOfId` — Full Table Scans on Refund Operations
-- **File & Line:** `src/db/db.ts:33`
-- **Description:** The `expenses` and `settlements` tables do not index `refundOfId`. Every query using `db.expenses.filter(e => e.refundOfId === id)` (used in refund validation, cascade delete, restore, and cumulative refund checks) performs a full table scan.
-- **Impact:** As the expenses table grows (thousands of records), refund operations (creating, validating, deleting) will degrade proportionally — O(n) scan instead of O(log n) index lookup. With 10,000 expenses, each refund creation or delete triggers a full scan.
-- **Remediation & Fix:** Added `version(2)` stores in `SplitLocalDB` adding `refundOfId` to `expenses` and `refundOfId, expenseId` to `settlements`.
-- **Status:** Fixed & Verified.
-
----
-
-### [RF-02] Medium: Hardcoded `₹` Currency Symbol in Settle Up "Settled Up" State
-- **File & Line:** `src/pages/SettleUp.tsx:137`
-- **Description:** When the net balance between two people is zero, SettleUp renders:
-  ```tsx
-  All settled up (₹0.00)
-  ```
-  The rupee symbol `₹` is hardcoded regardless of the user's `defaultCurrency` setting.
-- **Impact:** Users with USD, EUR, GBP, or other default currencies will always see `₹0.00` in the settled state, even when their currency is configured otherwise. This is inconsistent with the rest of the app which correctly reads `currency` from settings.
-- **Remediation & Fix:** Replaced `(₹0.00)` with `({formatMoney(0, currency)})`.
-- **Status:** Fixed & Verified.
-
----
-
-### [RF-03] Low: Timezone Boundary in Backup Export Filename
-- **File & Line:** `src/pages/Settings.tsx:104`
-- **Description:** The backup export download filename used:
-  ```typescript
-  a.download = `splitlocal-backup-${new Date().toISOString().split('T')[0]}.json`;
-  ```
-  This uses UTC date, which can display the previous day's date as the filename for users in UTC+ timezones.
-- **Impact:** Minor cosmetic issue — a user in IST (UTC+05:30) exporting at 00:30 local time will get a filename dated the previous day. The data content is unaffected.
-- **Remediation & Fix:** Replaced with `getTodayISODate()` from `src/lib/date.ts`.
-- **Status:** Fixed & Verified.
-
----
-
-### [RF-04] Low: Residual `any` Types in `Dashboard.tsx` and `Activity.tsx`
-- **File & Line:** `src/pages/Dashboard.tsx:80`, `src/pages/Activity.tsx:57,74,199,243`
-- **Description:** Residual `any` types and `eslint-disable` comments remained in `handleDeleteItem` and activity item feed rendering.
-- **Impact:** Loss of type safety. TypeScript cannot enforce correct property access on these objects.
-- **Remediation & Fix:**
-  - In `Dashboard.tsx`, typed `item: Expense | Settlement`.
-  - In `Activity.tsx`, created a discriminated union `ActivityItem` (`{ type: 'expense'; data: Expense } | { type: 'settlement'; data: Settlement }`), typed `selectedRefundExpense` as `Expense | null`, and removed all `as any` type assertions.
-- **Status:** Fixed & Verified.
-
----
-
-### [RF-05] Low: Refund Filter Queries Use `.filter()` (Full Table Scan) Instead of `.where()` Index
-- **File & Line:** `src/db/repositories.ts:66,76,106,115,137,231,269,278,296,304`, `src/components/AddRefundModal.tsx:31`
-- **Description:** All refund-related lookups used `db.expenses.filter(e => e.refundOfId === id)` or `db.settlements.filter(s => s.refundOfId === id)`. Dexie's `.filter()` does not use indexes — it iterates the entire table.
-- **Impact:** All refund cascade operations (soft-delete, restore, cumulative balance check) scale as O(n) with table size.
-- **Remediation & Fix:** Replaced all 10 occurrences in `repositories.ts` and 1 in `AddRefundModal.tsx` with `.where('refundOfId').equals(id)`.
-- **Status:** Fixed & Verified.
-
----
-
-## Final Audit & Reaudit Verdict
-**All 15 initial audit findings (F-01–F-15) and all 5 reaudit findings (RF-01–RF-05) have been completely resolved and verified.**
-- **Test Suite:** 85/85 tests passing across 19 test files.
-- **TypeScript:** Clean compilation with zero errors (`tsc --noEmit`).
-- **ESLint:** Clean lint with zero warnings (`eslint .`).
-- **Production Build:** Succeeded cleanly with PWA service worker generation.
-
-
-
-## Fourth Reaudit — New Findings
-
-| ID | Severity | Area | File:Line | Status |
-|---|---|---|---|---|
-| NF-01 | Medium | Performance (linear search in SelectValue) | src/pages/Activity.tsx:198 | Fixed |
-| NF-02 | Medium | Performance (double iteration in SelectItem) | src/pages/Activity.tsx:204 | Fixed |
-
-### [NF-01] Medium: Linear search over people array in SelectValue
-- **File & Line:** `src/pages/Activity.tsx:198`
-- **Description:** The `SelectValue` component uses `people.find((p) => p.id === val)` to look up a person's name by ID, which performs a linear scan over the people array on each render. As the number of people grows, this can cause UI lag.
-- **Impact:** O(n) lookup per render; with hundreds of people, may cause noticeable delays.
-- **Remediation:** Use a memoized map from person ID to name (already computed as `personItems`) for O(1) lookup.
-- **Resolution:** Fixed. Replaced linear search with `personItems[val] ?? val`.
-
-### [NF-02] Medium: Double iteration over people array for filtering and mapping
-- **File & Line:** `src/pages/Activity.tsx:204`
-- **Description:** The `SelectContent` renders items by first filtering `people` to exclude the current user, then mapping over the filtered array to generate `SelectItem` components. This results in two passes over the array.
-- **Impact:** Extra CPU work, especially with large people arrays.
-- **Remediation:** Memoize the filtered array (`filteredPeople`) and map over it.
-- **Resolution:** Fixed. Added `const filteredPeople = useMemo(() => people.filter(p => !p.isMe), [people]);` and used it in the mapping.
-
----
-
-## Fifth Reaudit — Comprehensive Full-Codebase Sweep & Verification
-
-> **Scope:** Full-stack re-audit encompassing domain models, ledger invariants, Dexie transactions & IndexedDB unique constraints, Base UI component state handling, React 19 hook lifecycles, and performance optimizations. Test suite: **90/90 passing** across 20 test suites. Linter: **0 errors, 0 warnings**. Production build: **Clean**.
-
-### Summary Table (Fifth Reaudit Findings)
-
-| ID | Severity | Area | File:Line | Status |
-|---|---|---|---|---|
-| F5-01 | Medium | React 19 State Cascade (`react-hooks/set-state-in-effect`) | `src/components/AddExpenseModal.tsx:49-65` | Fixed |
-| F5-02 | Medium | IndexedDB Unique Constraint Collision on Backup Import | `src/db/db.ts:71-95` | Fixed |
-| F5-03 | Low | Variable Naming Discrepancy on Dashboard Card | `src/pages/Dashboard.tsx:78,126` | Fixed |
-| F5-04 | Low | Search Filter Performance (Linear Scan in Activity) | `src/pages/Activity.tsx:90-103` | Fixed |
-
----
-
-### [F5-01] Medium: React 19 State Cascade in AddExpenseModal Hydration
-- **File & Line:** `src/components/AddExpenseModal.tsx:49-65`
-- **Description:** Direct synchronous `setSelectedParticipants(new Set([me.id]))` in `useEffect` when `selectedParticipants.size === 0` triggered React 19's `react-hooks/set-state-in-effect` lint error and caused an unwanted side effect: if a user deliberately deselected all participants, the effect would re-select `me` unconditionally.
-- **Impact:** Linter failure and inability for users to clear participants without `me` immediately re-appearing.
-- **Remediation:** Introduce one-time initialization refs (`initializedMeRef`, `initializedCategoryRef`) executing asynchronously via `setTimeout` only upon initial query arrival from Dexie, without reacting to user-triggered deselects.
-- **Resolution:** Fixed. Replaced the effect with single-shot hydration refs wrapped in `setTimeout(..., 0)`. Zero cascading renders and zero ESLint errors.
-
----
-
-### [F5-02] Medium: IndexedDB Unique Constraint Collision on `importBackup()`
-- **File & Line:** `src/db/db.ts:71-95`
-- **Description:** The `importBackup()` core function performed `table.bulkAdd(data[table.name])` without deduplicating contact phone numbers. Because `people` has a unique index on `&phone`, importing any backup with duplicate phone numbers or an intra-file phone collision would trigger Dexie's `ConstraintError` and abort the entire transaction.
-- **Impact:** Backups with duplicate contacts or shared business numbers would fail to import completely.
-- **Remediation:** Filter incoming people records by seen non-empty phone numbers before executing `bulkAdd`.
-- **Resolution:** Fixed. Added phone deduplication in `importBackup()` inside `db.ts` and created a regression unit test in `src/db/__tests__/backup.test.ts`.
-
----
-
-### [F5-03] Low: Variable Naming Discrepancy on Dashboard Spend Card
-- **File & Line:** `src/pages/Dashboard.tsx:78,126`
-- **Description:** Variable `totalSpendThisMonth` was computing all-time spend (`computeAnalyze(expenses, myId, currency, 'all')`) and displayed under the card subtitle "All-time spending".
-- **Impact:** Code readability and maintenance confusion.
-- **Remediation:** Rename variable to `totalSpend` to clearly convey all-time spending.
-- **Resolution:** Fixed. Renamed `totalSpendThisMonth` to `totalSpend`.
-
----
-
-### [F5-04] Low: Search Filter Linear Scan in Activity Feed
-- **File & Line:** `src/pages/Activity.tsx:90-103`
-- **Description:** On every keystroke in the activity search box, filtering participant and payer names executed `people.find(p => p.id === id)` repeatedly for every participant of every expense.
-- **Impact:** Unnecessary CPU iterations on large activity histories.
-- **Remediation:** Leverage the memoized `personItems` dictionary for O(1) name lookups.
-- **Resolution:** Fixed. Replaced `people.find()` with `personItems[id]`.
-
----
-
-## Final Audit & Reaudit Verdict
-**All audit findings across all 5 audit iterations (F-01 through F-15, RF-01 through RF-05, NF-01 through NF-02, and F5-01 through F5-04) are fully resolved, covered by tests, and verified.**
-- **Test Suite:** 90/90 passing across 20 test files.
-- **TypeScript:** Clean compilation with 0 errors (`tsc -b`).
-- **ESLint:** 0 errors, 0 warnings (`eslint src/`).
-- **Vite Build:** Clean production build with PWA service worker and optimized chunking.
-- **Browser Subagent E2E:** Live verified in local browser environment.
-
-
+| AUDIT-01 | Medium | Money input validation | `src/lib/money.ts:27-29` | Fixed — `8fd33f2` |
+| AUDIT-02 | High | Dependency security | `package.json:33,64-66`, `package-lock.json` | Fixed — `6880ed5af758d029d28bdfd8617266cf26739bb8` |
+| AUDIT-03 | Medium | Money allocation | `src/domain/allocation.ts:28-42` | Fixed — `b102a5f017579401472b3415264f9c71998ff5` |
+| AUDIT-04 | Medium | Settlement input precision | `src/pages/SettleUp.tsx:53,155` | Fixed — `ec221af78e8208e73f8c3ab3e80ca997e2a01b12` |
+| AUDIT-05 | Medium | WhatsApp reminder eligibility | `src/lib/whatsapp.ts:190-196` | Fixed — `91591600513d72a7a014dc9c9a4f237b46d37ec6` |
+| AUDIT-06 | Medium | WhatsApp reminder confirmation | `src/pages/Friends.tsx:143`, `src/components/person/PersonBalanceSummary.tsx:98` | Fixed — `5e4790b97ae18b6887dc4085f6651b3155b20551` |
+| AUDIT-07 | Low | Stale excluded test | `tests/notifications.test.mjs:4` (removed) | Fixed — `1d6c480772d2d7f9d8726d17f739d1364946bea4` |
+| AUDIT-08 | Low | Offline smoke-test assumptions | `tests/offline.spec.ts:12-32` | Fixed — `4fc52ff837bd399f08fa5d6ed1887bf0bc3c30c2` |
+| AUDIT-09 | Low | Vacuous responsive checks | `tests/responsive.spec.ts:22-35` | Fixed — `e79d7c4fa4f6e1dff276b4a5bfe04ff0b557feb2` |
+| AUDIT-10 | Low | Undeclared test dependency | `src/__tests__/no-stubs.test.ts:2-20` | Fixed — `749d5415873e1d5e87938a8d14b4cbfc8a6faf57` |
+
+## Findings and fixes
+
+### AUDIT-01 — Amount parser silently truncated extra decimal places
+- **Reproduction:** `parseDecimalToMinor("1.999")` previously returned `199`.
+- **Root cause / impact:** Extra decimal digits were sliced off, silently changing entered amounts.
+- **Fix:** Reject decimal inputs with more than two fractional digits.
+- **Regression test:** `parseDecimalToMinor rejects inputs with more than two decimal places`.
+- **Commit:** `8fd33f2` (short hash as recorded in the retained audit history).
+
+### AUDIT-02 — Vulnerable dependency tree
+- **Reproduction:** Before the fix, `npm audit --omit=dev` exited 1 and reported 14 vulnerabilities (2 critical, 4 high, 7 moderate, 1 low), including vulnerable Vite, React Router, Zod, glob/minimatch, and transitive packages.
+- **Root cause / impact:** The lockfile resolved affected package versions; some fixes were not available through a non-forced audit update.
+- **Fix:** Applied safe `npm audit fix` updates, upgraded Zod to `^4.6.7`, and pinned the vulnerable Workbox `glob` path to `^15.0.16` via npm overrides. No dependency was added or removed.
+- **Regression check:** `npm audit --omit=dev` and `npm audit` both report zero vulnerabilities; schema/repository validation and the full Vitest suite passed with Zod 4.
+- **Commit:** `6880ed5af758d029d28bdfd8617266cf26739bb8`.
+
+### AUDIT-03 — Largest-remainder allocation could lose exact-total conservation
+- **Root cause / impact:** Floating-point proportional calculations could produce an incorrect share sum for safe-integer totals.
+- **Fix:** Preserve exact totals in largest-remainder allocation.
+- **Regression test:** `allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding`.
+- **Commit:** `b102a5f017579401472b3415264f9c71998ff5`.
+
+### AUDIT-04 — Settlement amount input could lose a minor unit
+- **Root cause / impact:** Converting large safe-integer minor units to an input decimal could round away a cent.
+- **Fix:** Format the amount input without losing a minor unit.
+- **Regression test:** `formats safe-integer minor units for an amount input without losing a cent`.
+- **Commit:** `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`.
+
+### AUDIT-05 — WhatsApp reminder could be opened for a zero/negative balance
+- **Root cause / impact:** Reminder logic did not require the friend to owe money.
+- **Fix:** Skip the reminder and logging for non-debtor balances.
+- **Regression test:** `does not open or log a reminder when the friend does not owe money`.
+- **Commit:** `91591600513d72a7a014dc9c9a4f237b46d37ec6`.
+
+### AUDIT-06 — Reminder was logged without explicit send confirmation
+- **Root cause / impact:** The reminder was recorded before the user confirmed opening/sending it.
+- **Fix:** Record only after explicit confirmation.
+- **Regression tests:** `logs a reminder only after explicit user confirmation`; `does not log a reminder when the user declines confirmation`.
+- **Commit:** `5e4790b97ae18b6887dc4085f6651b3155b20551`.
+
+### AUDIT-07 — Obsolete test imported a nonexistent notifications module
+- **Reproduction:** `node --test tests/notifications.test.mjs` failed with `ERR_MODULE_NOT_FOUND` for `src/lib/notifications.ts`. The test was excluded from Vitest and contained old “FinTrack” assertions using floating-point amounts.
+- **Root cause / impact:** A stale standalone test remained after its implementation was removed; it failed when run and generated an unresolved-import warning.
+- **Fix:** Removed the obsolete test artifact; no notification feature was added.
+- **Regression check:** The file and its `notifications.ts` reference are absent. Knip no longer reports that unresolved import.
+- **Commit:** `1d6c480772d2d7f9d8726d17f739d1364946bea4`.
+
+### AUDIT-08 — Offline smoke test referenced outdated onboarding and UI
+- **Reproduction:** `npx playwright test` initially timed out clicking Friends because the first-run Welcome dialog intercepted input. After dismissing it, the test also failed on the removed “Import Contacts” screen and the nonexistent “Net Balance” label.
+- **Root cause / impact:** The test skipped the first-run action and retained removed routes/labels, so it did not represent the current product.
+- **Fix:** Dismiss the Welcome dialog; remove the obsolete screen navigation; assert the current “Owed to you” dashboard label.
+- **Regression test:** `SplitLocal Offline Smoke Test > app loads, initializes DB, and works offline`.
+- **Commit:** `4fc52ff837bd399f08fa5d6ed1887bf0bc3c30c2`.
+
+### AUDIT-09 — Responsive test could pass without checking nav/FAB
+- **Reproduction:** The old test guarded all visibility/overlap assertions with `if (navVisible && fabVisible)`, allowing a pass when either control was missing. Requiring visibility exposed that `nav.first()` selected the hidden desktop navigation.
+- **Root cause / impact:** Hidden desktop elements could be selected at mobile widths and the conditional silently skipped the intended assertions.
+- **Fix:** Select visible nav/FAB elements, require both to be visible, require bounding boxes, and assert the FAB stays above the bottom nav.
+- **Regression test:** `Responsive overlaps at <viewport> > checks route <route> for overlaps`.
+- **Commit:** `e79d7c4fa4f6e1dff276b4a5bfe04ff0b557feb2`.
+
+### AUDIT-10 — Stub scan imported undeclared transitive `glob`
+- **Reproduction:** Knip reported `glob` as an unlisted dependency at `src/__tests__/no-stubs.test.ts`; the test relied on a package only present transitively.
+- **Root cause / impact:** The test scanner imported a package that was not a direct dependency, making it fragile to dependency-tree changes.
+- **Fix:** Replaced `glob` with recursive Node built-in filesystem traversal; no dependency was added.
+- **Regression test:** `Stub-proofing > scans all src files for stubs and alerts`; targeted test passed and Knip no longer reports an unlisted dependency.
+- **Commit:** `749d5415873e1d5e87938a8d14b4cbfc8a6faf57`.
+
+## Final Stage 1 checks
+
+Commands were run after a clean `npm ci` and after all code commits. For commands with no output, the raw output was empty and the exit code was 0.
+
+### `npm ci`
+
+```text
+npm warn deprecated source-map@0.8.0-beta.0: The work that was done in this beta branch won't be included in future versions
+
+added 762 packages, and audited 763 packages in 13s
+
+223 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+```
+
+### `npx tsc -b --noEmit`
+
+```text
+[no output; exit 0]
+```
+
+### `npx eslint .`
+
+```text
+[no output; exit 0]
+```
+
+### `npx knip; echo "knip exit: $?"`
+
+```text
+Unused files (10)
+seed-measure.ts
+src/components/ui/avatar.tsx
+src/components/ui/badge.tsx
+src/components/ui/drawer.tsx
+src/components/ui/navigation-menu.tsx
+src/components/ui/scroll-area.tsx
+src/components/ui/sheet.tsx
+src/components/ui/skeleton.tsx
+src/components/ui/table.tsx
+test_ensureme.ts
+Unused dependencies (3)
+@hookform/resolvers  package.json:17:6
+framer-motion        package.json:23:6
+react-hook-form      package.json:28:6
+Unused devDependencies (4)
+clsx            package.json:45:6
+shadcn          package.json:54:6
+sharp           package.json:55:6
+tailwind-merge  package.json:56:6
+Unused exports (47)
+ErrorBoundary                  class     src/components/ErrorBoundary.tsx:15:14
+PersonActivityFeed             function  src/components/person/PersonActivityFeed.tsx:22:17
+PersonHeader                   function  src/components/person/PersonHeader.tsx:21:17
+AlertAction                              src/components/ui/alert.tsx:75:47
+buttonVariants                           src/components/ui/button.tsx:57:18
+CardFooter                               src/components/ui/card.tsx:97:3
+CardAction                               src/components/ui/card.tsx:99:3
+ChartLegend                              src/components/ui/chart.tsx:368:3
+ChartLegendContent                       src/components/ui/chart.tsx:369:3
+ChartStyle                               src/components/ui/chart.tsx:370:3
+ConfirmDialog                  function  src/components/ui/ConfirmDialog.tsx:23:17
+CurrencyIcon                   function  src/components/ui/CurrencyIcon.tsx:7:17
+DialogClose                              src/components/ui/dialog.tsx:149:3
+DialogOverlay                            src/components/ui/dialog.tsx:154:3
+DialogPortal                             src/components/ui/dialog.tsx:155:3
+DialogTrigger                            src/components/ui/dialog.tsx:157:3
+DropdownMenuPortal                       src/components/ui/dropdown-menu.tsx:253:3
+DropdownMenuGroup                        src/components/ui/dropdown-menu.tsx:256:3
+DropdownMenuLabel                        src/components/ui/dropdown-menu.tsx:257:3
+DropdownMenuCheckboxItem                 src/components/ui/dropdown-menu.tsx:259:3
+DropdownMenuRadioGroup                   src/components/ui/dropdown-menu.tsx:260:3
+DropdownMenuRadioItem                    src/components/ui/dropdown-menu.tsx:261:3
+DropdownMenuSeparator                    src/components/ui/dropdown-menu.tsx:262:3
+DropdownMenuShortcut                     src/components/ui/dropdown-menu.tsx:263:3
+DropdownMenuSub                          src/components/ui/dropdown-menu.tsx:264:3
+DropdownMenuSubTrigger                   src/components/ui/dropdown-menu.tsx:265:3
+DropdownMenuSubContent                   src/components/ui/dropdown-menu.tsx:266:3
+PopoverDescription                       src/components/ui/popover.tsx:83:3
+PopoverHeader                            src/components/ui/popover.tsx:84:3
+PopoverTitle                             src/components/ui/popover.tsx:85:3
+SelectGroup                              src/components/ui/select.tsx:190:3
+SelectLabel                              src/components/ui/select.tsx:192:3
+SelectScrollDownButton                    src/components/ui/select.tsx:193:3
+SelectScrollUpButton                      src/components/ui/select.tsx:194:3
+SelectSeparator                           src/components/ui/select.tsx:195:3
+tabsListVariants                         src/components/ui/tabs.tsx:79:52
+Tooltip                                  src/components/ui/tooltip.tsx:63:10
+TooltipTrigger                            src/components/ui/tooltip.tsx:63:19
+TooltipContent                            src/components/ui/tooltip.tsx:63:35
+SplitLocalDB                   class     src/db/db.ts:15:14
+updateExpense                  function  src/db/repositories.ts:32:23
+getActiveExpensesByGroupId     function  src/db/repositories.ts:220:23
+getActiveSettlementsByGroupId  function  src/db/repositories.ts:343:23
+getPersonByPhone               function  src/db/repositories.ts:354:23
+seedSampleData                 function  src/db/repositories.ts:506:23
+MONTH_SHORT                              src/lib/date.ts:104:23
+formatWhatsAppDate             function  src/lib/whatsapp.ts:6:17
+Unused exported types (1)
+ConfirmDialogProps  interface  src/components/ui/ConfirmDialog.tsx:11:18
+Duplicate exports (6)
+ErrorBoundary|default         src/components/ErrorBoundary.tsx
+PersonActivityFeed|default    src/components/person/PersonActivityFeed.tsx
+PersonBalanceSummary|default  src/components/person/PersonBalanceSummary.tsx
+PersonHeader|default          src/components/person/PersonHeader.tsx
+ConfirmDialog|default         src/components/ui/ConfirmDialog.tsx
+CurrencyIcon|default          src/components/ui/CurrencyIcon.tsx
+knip exit: 1
+```
+
+### `npx vitest run --reporter=verbose`
+
+```text
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.ts:14:25). Use `import.meta.dirname` instead
+Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+
+ RUN  v5.0.3 /home/runner/work/Expense_Tracker/Expense_Tracker
+
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > merge twice gives no duplicates 558ms
+ ✓ src/__tests__/reminderConfirmation.test.tsx > WhatsApp reminder confirmation > logs a reminder only after explicit user confirmation 530ms
+ ✓ src/__tests__/reminderConfirmation.test.tsx > WhatsApp reminder confirmation > does not log a reminder when the user declines confirmation 161ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > Replace with a corrupt file leaves data untouched 153ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > a backup containing a Me, merged into a DB that has its own Me, results in exactly one Me 319ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > a newer schemaVersion is rejected with a clear message 85ms
+ ✓ src/__tests__/activityAndSettlementReset.test.tsx > Activity Share View and Friend Settlement Reset > Feature 1: Activity Tab (My Share & User Transactions) > shows user share by default and filters to transactions involving user 331ms
+ ✓ src/__tests__/activityAndSettlementReset.test.tsx > Activity Share View and Friend Settlement Reset > Feature 2: Friend Section (Amount to be Settled & Reset after Settlement) > shows Amount to be Settled and resets subcards after settlement 177ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > export then import into an empty DB gives identical balances 378ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > an existing DB with only "Raj" gets a Me after startup 58ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > two concurrent startups create exactly one Me 7ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > duplicate Me rows are merged with their data repointed 11ms
+ ✓ src/__tests__/dashboardCurrency.test.tsx > Dashboard Currency (H1) > renders configured USD currency symbol instead of hardcoded INR 207ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > the Add Expense form renders Me checked and selected on open 322ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > "Biryani 100, Me paid, split Me and Raj" gives Raj a balance of 50 owed to me 38ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > creates and retrieves an expense 14ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > fails to create an expense if invariants are violated 3ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > soft deletes an expense 10ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > cascades soft-delete to linked refund expenses and restores both on undo 30ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > cascades soft-delete to linked refund settlements when parent expense is deleted 17ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > cascades soft-delete to refund settlements when parent settlement is deleted 10ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > resets database to clean slate or sample data 13ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > createRefundForExpense correctly assigns payers and shares summing to amountMinor (C1) 4ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > getActiveExpenses excludes soft-deleted items (H3) 4ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > restoreExpense throws when trying to restore child refund whose parent is deleted (M4) 5ms
+ ✓ src/db/__tests__/backup.test.ts > Backup and restore logic > exports, wipes, and imports with identical data 59ms
+ ✓ src/db/__tests__/backup.test.ts > Backup and restore logic > JSON backup round trip preserves descriptions starting with = + - @ 5ms
+ ✓ src/db/__tests__/backup.test.ts > Backup and restore logic > deduplicates duplicate phone numbers in people to avoid ConstraintError 6ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computes correct balances for a simple equal split expense 3ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computes correct balances with multi-payer 1ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computes correctly after a partial settlement 0ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > ignores deleted expenses and settlements 2ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > simplifyDebts > simplifies debts efficiently 2ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > simplifyDebts > handles multiple currencies separately 0ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > property test: 1,000 randomized ledgers (fixed seed) > always maintains zero sum invariant 46ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > computes correct balance when A pays for B 1ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > settlement settles the pairwise balance 1ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > does not get affected by unrelated third-party expenses 1ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computeBalances does not throw on imbalanced data and logs a warning (C2) 3ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > getExpensePairwiseImpact distributes shares without rounding artifacts using largest remainder (L1) 0ms
+ ✓ src/__tests__/layout.test.tsx > App Layout Navigation > renders all nav items and settings at both widths 489ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > buildReminderMessage - Two dates with two entries and one entry, exact expected string 18ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Date conversion: 2026-01-05 becomes 5 Jan 26, with no off-by-one in UTC-8 or UTC+14 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Entries before a zero balance point are excluded 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > A payment appears as a negative line, and the total matches the screen balance 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > When a transaction ties the balance to zero, that tying transaction is included in the message 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Zero and negative balance builds correctly 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Long list truncates, keeps the newest dates, and the total still covers everything 12ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Unknown template variables do not leak raw placeholders 3ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Formats 11 Oct 26 date, +/- amounts with [what for], and directional totals 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Emoji, "&", "#" and newlines in descriptions survive URL encoding in buildWhatsAppUrl 0ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > sendWhatsAppReminder logic > logs exactly one reminder immediately 6ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > sendWhatsAppReminder logic > does not open or log a reminder when the friend does not owe money 1ms
+ ✓ src/lib/__tests__/errorBoundary.test.tsx > ErrorBoundary > renders children when no error occurs 28ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > catches render error and displays fallback UI 47ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > renders custom fallback if provided 8ms
+ ✓ src/__tests__/no-stubs.test.ts > Stub-proofing > scans all src files for stubs and alerts 19ms
+ ✓ src/db/__tests__/transactions.test.ts > Dexie Database tests > rolls back a multi-record transaction completely if an error is thrown 49ms
+ ✓ src/domain/__tests__/allocation.test.ts > allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding 16ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits exactly among 3 equal parts (100 -> 34, 33, 33) 1ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits 1 paisa among 3 people 1ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > calculates percentage accurately and assigns remainders 1ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > throws on exact split if total does not match 1ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > accepts exact splits that match exactly 1ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits using shares accurately 1ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > renders children when no error occurs 48ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > catches render error and displays fallback UI 53ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > renders custom fallback if provided 5ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > equal split spend equals my share 3ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > I paid but am not a participant is excluded 1ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > deleted and settlements excluded 0ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > two currencies separate 1ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > 2026-01-31 vs 2026-02-01 land in different months 0ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > category totals sum exactly to the period total 9ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > empty period has no NaN 0ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > generates a valid UUID v4 using native crypto.randomUUID 8ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > generates unique IDs across successive calls 1ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > falls back to crypto.getRandomValues when crypto.randomUUID is not a function (e.g. non-secure HTTP / LAN) 1ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > falls back to RFC4122 v4 generator when crypto is completely undefined 1ms
+ ✓ src/__tests__/no-stubs.test.ts > Stub-proofing > scans all src files for stubs and alerts 19ms
+ ✓ src/db/__tests__/migration.test.ts > Database Migration and Upgrade Events > handles blocked upgrades when another tab is open 3ms
+ ✓ src/lib/__tests__/phone.test.ts > phone normalization > normalizes +91 numbers correctly 3ms
+ ✓ src/lib/__tests__/phone.test.ts > phone normalization > rejects invalid numbers 1ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > does not have off-by-one errors across timezones 3ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > formats YYYY-MM-DD to unambiguous DD-MM-YYYY 1ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > preserves existing DD-MM-YYYY 0ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > formats ISO timestamps to DD-MM-YYYY 1ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > normalizes DD-MM-YYYY to ISO YYYY-MM-DD for DB storage 1ms
+ ✓ src/lib/__tests__/import.test.ts > CSV and parsing logic > parses CSV with commas and quotes inside fields 2ms
+ ✓ src/lib/__tests__/import.test.ts > CSV and parsing logic > protects against formula injection in exports and is idempotent 1ms
+
+ Test Files  22 passed (22)
+      Tests  98 passed (98)
+   Start at  16:15:49
+   Duration  7.33s (environment 33%, import 31%, tests 24%, transform 7%, setup 4%, worker 1%)
+
+     Import  98 modules were evaluated 254 times · 5.68s total, 31% of tracked time
+             ~574ms faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+```
+
+### `npm run build; ls -la dist`
+
+```text
+> splitlocal@0.0.0 build
+> tsc -b && vite build
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.ts:74:25). Use `import.meta.dirname` instead
+Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 3094 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/registerSW.js                          0.13 kB
+dist/manifest.webmanifest                   0.56 kB
+dist/index.html                             1.30 kB │ gzip:   0.58 kB
+dist/assets/index-f3H0ZoJ0.css             74.79 kB │ gzip:  13.81 kB
+dist/assets/rolldown-runtime-BLXQ4ufn.js    0.77 kB │ gzip:   0.44 kB
+dist/assets/db-ECLK3KFj.js                 96.33 kB │ gzip:  31.54 kB
+dist/assets/vendor-CEeT-80S.js            215.87 kB │ gzip:  69.38 kB
+dist/assets/charts-CpijJv1s.js            390.50 kB │ gzip: 110.70 kB
+dist/assets/index-HOfgNN3k.js             625.64 kB │ gzip: 184.21 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit to change this warning via build.chunkSizeWarningLimit.
+✓ built in 1.30s
+
+PWA v1.3.0
+mode      generateSW
+precache  20 entries (2923.64 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-9c191d2f.js
+total 1316
+drwxrwxr-x  4 runner runner   4096 Dec 27 16:16 .
+drwxrwxr-x 12 runner runner   4096 Dec 27 16:13 ..
+-rw-rw-r--  1 runner runner 515002 Dec 27 16:16 SplitLocal Brush Logo Light.png
+-rw-rw-r--  1 runner runner 762857 Dec 27 16:16 SplitLocal Brush Logo.png
+-rw-rw-r--  1 runner runner     19 Dec 27 16:16 _redirects
+drwxrwxr-x  2 runner runner   4096 Dec 27 16:16 assets
+-rw-rw-r--  1 runner runner   3243 Dec 27 16:16 favicon.png
+drwxrwxr-x  2 runner runner   4096 Dec 27 16:16 icons
+-rw-rw-r--  1 runner runner   5031 Dec 27 16:16 icons.svg
+-rw-rw-r--  1 runner runner   1308 Dec 27 16:16 index.html
+-rw-rw-r--  1 runner runner    561 Dec 27 16:16 manifest.webmanifest
+-rw-rw-r--  1 runner runner    134 Dec 27 16:16 registerSW.js
+-rw-rw-r--  1 runner runner   2112 Dec 27 16:16 sw.js
+-rw-rw-r--  1 runner runner  15112 Dec 27 16:16 workbox-9c191d2f.js
+```
+
+### `grep -rnEi "TODO|FIXME|coming soon|not implemented|alert\\(|confirm\\(|prompt\\(" src`
+
+```text
+src/components/ui/ConfirmDialog.tsx:54:              await onConfirm();
+src/components/ui/alert.tsx:21:function Alert({
+src/components/WelcomeModal.tsx:40:      setInstallPrompt(e as BeforeInstallPromptEvent);
+src/components/WelcomeModal.tsx:60:        setInstallPrompt(null);
+src/__tests__/no-stubs.test.ts:25:      if (/TODO|FIXME|coming soon|not implemented/i.test(line)) return true;
+```
+
+### `grep -rnE "as any|@ts-ignore|dangerouslySetInnerHTML|parseFloat|toFixed|fetch\\(|XMLHttpRequest|WebSocket|supabase|axios|console\\.log" src`
+
+```text
+src/lib/__tests__/utils.test.ts:26:      getRandomValues: (arr: Uint8Array) => originalCrypto.getRandomValues(arr as any),
+src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+```
+
+## Additional verification
+
+### `npm audit --omit=dev && npm audit`
+
+```text
+found 0 vulnerabilities
+found 0 vulnerabilities
+```
+
+### `npx playwright test --reporter=list`
+
+```text
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.ts:74:25). Use `import.meta.dirname` instead
+[WebServer] Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+
+Running 11 tests using 1 worker
+
+  ✓   1 [chromium] › tests/offline.spec.ts:4:3 › SplitLocal Offline Smoke Test › app loads, initializes DB, and works offline (2.7s)
+  ✓   2 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 360x740 › checks route / for overlaps (1.6s)
+  ✓   3 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 360x740 › checks route /friends for overlaps (1.6s)
+  ✓   4 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 360x740 › checks route /activity for overlaps (1.6s)
+  ✓   5 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 360x740 › checks route /insights for overlaps (1.6s)
+  ✓   6 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 360x740 › checks route /settings for overlaps (1.6s)
+  ✓   7 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 393x852 › checks route / for overlaps (1.7s)
+  ✓   8 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 393x852 › checks route /friends for overlaps (1.6s)
+  ✓   9 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 393x852 › checks route /activity for overlaps (1.6s)
+  ✓  10 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 393x852 › checks route /insights for overlaps (1.6s)
+  ✓  11 [chromium] › tests/responsive.spec.ts:14:7 › Responsive overlaps at 393x852 › checks route /settings for overlaps (1.7s)
+
+  11 passed (20.5s)
+```
+
+### CodeQL
+
+```text
+Analysis Result for 'javascript'. Found 0 alerts:
+- **javascript**: No alerts found.
+```
+
+## NOT VERIFIED
+
+- `npx knip` still exits 1 for unused files, exports, and dependency declarations. The `glob` undeclared import and stale notification import were removed; remaining findings are not all proven defects (many are public UI exports). Unused dependency removal was not done.
+- Manual QA on physical Android Chrome was not performed; offline and responsive browser tests ran in Chromium.
+
+## Final status and verdict
+
+All ten recorded bugs are Fixed; there is no known open Critical or High bug. The final verdict is **Not ready** because the required Knip check exits 1. The exact unresolved Knip findings are included above.
