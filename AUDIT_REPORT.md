@@ -118,16 +118,16 @@ found 0 vulnerabilities
 
 ```text
 Unused files (10)
-seed-measure.ts                      
-src/components/ui/avatar.tsx         
-src/components/ui/badge.tsx          
-src/components/ui/drawer.tsx         
+seed-measure.ts
+src/components/ui/avatar.tsx
+src/components/ui/badge.tsx
+src/components/ui/drawer.tsx
 src/components/ui/navigation-menu.tsx
-src/components/ui/scroll-area.tsx    
-src/components/ui/sheet.tsx          
-src/components/ui/skeleton.tsx       
-src/components/ui/table.tsx          
-test_ensureme.ts                     
+src/components/ui/scroll-area.tsx
+src/components/ui/sheet.tsx
+src/components/ui/skeleton.tsx
+src/components/ui/table.tsx
+test_ensureme.ts
 Unused dependencies (3)
 @hookform/resolvers  package.json:17:6
 framer-motion        package.json:23:6
@@ -138,62 +138,62 @@ shadcn          package.json:54:6
 sharp           package.json:55:6
 tailwind-merge  package.json:56:6
 Unused exports (47)
-ErrorBoundary                  class     src/components/ErrorBoundary.tsx:15:14            
+ErrorBoundary                  class     src/components/ErrorBoundary.tsx:15:14
 PersonActivityFeed             function  src/components/person/PersonActivityFeed.tsx:22:17
-PersonHeader                   function  src/components/person/PersonHeader.tsx:21:17      
-AlertAction                              src/components/ui/alert.tsx:75:47                 
-buttonVariants                           src/components/ui/button.tsx:57:18                
-CardFooter                               src/components/ui/card.tsx:97:3                   
-CardAction                               src/components/ui/card.tsx:99:3                   
-ChartLegend                              src/components/ui/chart.tsx:368:3                 
-ChartLegendContent                       src/components/ui/chart.tsx:369:3                 
-ChartStyle                               src/components/ui/chart.tsx:370:3                   
-ConfirmDialog                  function  src/components/ui/ConfirmDialog.tsx:23:17         
-CurrencyIcon                   function  src/components/ui/CurrencyIcon.tsx:7:17           
-DialogClose                              src/components/ui/dialog.tsx:149:3                
-DialogOverlay                            src/components/ui/dialog.tsx:154:3                
-DialogPortal                             src/components/ui/dialog.tsx:155:3                
-DialogTrigger                            src/components/ui/dialog.tsx:157:3                
-DropdownMenuPortal                       src/components/ui/dropdown-menu.tsx:253:3         
-DropdownMenuGroup                        src/components/ui/dropdown-menu.tsx:256:3         
-DropdownMenuLabel                        src/components/ui/dropdown-menu.tsx:257:3         
-DropdownMenuCheckboxItem                 src/components/ui/dropdown-menu.tsx:259:3         
-DropdownMenuRadioGroup                   src/components/ui/dropdown-menu.tsx:260:3         
-DropdownMenuRadioItem                    src/components/ui/dropdown-menu.tsx:261:3         
-DropdownMenuSeparator                    src/components/ui/dropdown-menu.tsx:262:3         
-DropdownMenuShortcut                     src/components/ui/dropdown-menu.tsx:263:3         
-DropdownMenuSub                          src/components/ui/dropdown-menu.tsx:264:3         
-DropdownMenuSubTrigger                   src/components/ui/dropdown-menu.tsx:265:3         
-DropdownMenuSubContent                   src/components/ui/dropdown-menu.tsx:266:3         
-PopoverDescription                       src/components/ui/popover.tsx:83:3                
-PopoverHeader                            src/components/ui/popover.tsx:84:3                
-PopoverTitle                             src/components/ui/popover.tsx:85:3                 
-SelectGroup                              src/components/ui/select.tsx:190:3                
-SelectLabel                              src/components/ui/select.tsx:192:3                 
-SelectScrollDownButton                    src/components/ui/select.tsx:193:3                
-SelectScrollUpButton                      src/components/ui/select.tsx:194:3                
-SelectSeparator                           src/components/ui/select.tsx:195:3                 
-tabsListVariants                         src/components/ui/tabs.tsx:79:52                  
-Tooltip                                  src/components/ui/tooltip.tsx:63:10               
-TooltipTrigger                            src/components/ui/tooltip.tsx:63:19              
-TooltipContent                            src/components/ui/tooltip.tsx:63:35              
-SplitLocalDB                   class     src/db/db.ts:15:14                                
-updateExpense                  function  src/db/repositories.ts:32:23                      
-getActiveExpensesByGroupId     function  src/db/repositories.ts:220:23                     
-getActiveSettlementsByGroupId  function  src/db/repositories.ts:343:23                     
-getPersonByPhone               function  src/db/repositories.ts:354:23                     
-seedSampleData                 function  src/db/repositories.ts:506:23                     
-MONTH_SHORT                              src/lib/date.ts:104:23                            
-formatWhatsAppDate             function  src/lib/whatsapp.ts:6:17                          
+PersonHeader                   function  src/components/person/PersonHeader.tsx:21:17
+AlertAction                              src/components/ui/alert.tsx:75:47
+buttonVariants                           src/components/ui/button.tsx:57:18
+CardFooter                               src/components/ui/card.tsx:97:3
+CardAction                               src/components/ui/card.tsx:99:3
+ChartLegend                              src/components/ui/chart.tsx:368:3
+ChartLegendContent                       src/components/ui/chart.tsx:369:3
+ChartStyle                               src/components/ui/chart.tsx:370:3
+ConfirmDialog                  function  src/components/ui/ConfirmDialog.tsx:23:17
+CurrencyIcon                   function  src/components/ui/CurrencyIcon.tsx:7:17
+DialogClose                              src/components/ui/dialog.tsx:149:3
+DialogOverlay                            src/components/ui/dialog.tsx:154:3
+DialogPortal                             src/components/ui/dialog.tsx:155:3
+DialogTrigger                            src/components/ui/dialog.tsx:157:3
+DropdownMenuPortal                       src/components/ui/dropdown-menu.tsx:253:3
+DropdownMenuGroup                        src/components/ui/dropdown-menu.tsx:256:3
+DropdownMenuLabel                        src/components/ui/dropdown-menu.tsx:257:3
+DropdownMenuCheckboxItem                 src/components/ui/dropdown-menu.tsx:259:3
+DropdownMenuRadioGroup                   src/components/ui/dropdown-menu.tsx:260:3
+DropdownMenuRadioItem                    src/components/ui/dropdown-menu.tsx:261:3
+DropdownMenuSeparator                    src/components/ui/dropdown-menu.tsx:262:3
+DropdownMenuShortcut                     src/components/ui/dropdown-menu.tsx:263:3
+DropdownMenuSub                          src/components/ui/dropdown-menu.tsx:264:3
+DropdownMenuSubTrigger                   src/components/ui/dropdown-menu.tsx:265:3
+DropdownMenuSubContent                   src/components/ui/dropdown-menu.tsx:266:3
+PopoverDescription                       src/components/ui/popover.tsx:83:3
+PopoverHeader                            src/components/ui/popover.tsx:84:3
+PopoverTitle                             src/components/ui/popover.tsx:85:3
+SelectGroup                              src/components/ui/select.tsx:190:3
+SelectLabel                              src/components/ui/select.tsx:192:3
+SelectScrollDownButton                    src/components/ui/select.tsx:193:3
+SelectScrollUpButton                      src/components/ui/select.tsx:194:3
+SelectSeparator                           src/components/ui/select.tsx:195:3
+tabsListVariants                         src/components/ui/tabs.tsx:79:52
+Tooltip                                  src/components/ui/tooltip.tsx:63:10
+TooltipTrigger                            src/components/ui/tooltip.tsx:63:19
+TooltipContent                            src/components/ui/tooltip.tsx:63:35
+SplitLocalDB                   class     src/db/db.ts:15:14
+updateExpense                  function  src/db/repositories.ts:32:23
+getActiveExpensesByGroupId     function  src/db/repositories.ts:220:23
+getActiveSettlementsByGroupId  function  src/db/repositories.ts:343:23
+getPersonByPhone               function  src/db/repositories.ts:354:23
+seedSampleData                 function  src/db/repositories.ts:506:23
+MONTH_SHORT                              src/lib/date.ts:104:23
+formatWhatsAppDate             function  src/lib/whatsapp.ts:6:17
 Unused exported types (1)
 ConfirmDialogProps  interface  src/components/ui/ConfirmDialog.tsx:11:18
 Duplicate exports (6)
-ErrorBoundary|default         src/components/ErrorBoundary.tsx              
-PersonActivityFeed|default    src/components/person/PersonActivityFeed.tsx  
+ErrorBoundary|default         src/components/ErrorBoundary.tsx
+PersonActivityFeed|default    src/components/person/PersonActivityFeed.tsx
 PersonBalanceSummary|default  src/components/person/PersonBalanceSummary.tsx
-PersonHeader|default          src/components/person/PersonHeader.tsx        
-ConfirmDialog|default         src/components/ui/ConfirmDialog.tsx           
-CurrencyIcon|default          src/components/ui/CurrencyIcon.tsx            
+PersonHeader|default          src/components/person/PersonHeader.tsx
+ConfirmDialog|default         src/components/ui/ConfirmDialog.tsx
+CurrencyIcon|default          src/components/ui/CurrencyIcon.tsx
 knip exit: 1
 ```
 
