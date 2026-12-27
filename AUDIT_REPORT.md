@@ -2461,7 +2461,10 @@ src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixe
 | AUDIT-04 | Medium | Fixed | Commit `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`; exact settlement amount input regression test. |
 
 Verdict: **Not ready**.
-
 ## Continuation closeout
 
 This is the terminal status and supersedes all earlier status snapshots in this retained audit history. AUDIT-01, AUDIT-03, AUDIT-04, AUDIT-05, and AUDIT-06 are Fixed; AUDIT-02 remains High/Open. The latest full Stage 1 raw output and CodeQL/Playwright results are recorded in the continuation sections above. NOT VERIFIED: browser offline/responsive behavior, manual QA, and dependency remediation (approval required). Final verdict: **Not ready**.
+
+### Supplementary diff-check result
+
+`git diff --check` exited 2 while this report was being assembled because the captured Knip output preserves trailing alignment spaces in its raw transcript. The flagged paths were only `AUDIT_REPORT.md`; no source-code whitespace issue was reported. This does not change the final **Not ready** verdict.
