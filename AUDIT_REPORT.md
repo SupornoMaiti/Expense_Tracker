@@ -5,7 +5,8 @@
 | ID | Severity | Area | file:line | Status |
 |---|---|---|---|---|
 | AUDIT-01 | Medium | Money input validation | src/lib/money.ts:27-29 | Fixed (commit: `8fd33f2`, test: `parseDecimalToMinor rejects inputs with more than two decimal places`) |
-| AUDIT-02 | High | Dependency security | package.json, package-lock.json | Fixed (validated by `npm audit --omit=dev` = 0 vulnerabilities) |
+| AUDIT-02 | High | Dependency security | package.json, package-lock.json | Open (2026-12-27 `npm audit --omit=dev` reports 14 production-tree vulnerabilities; dependency changes require approval) |
+| AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Open (reproduced; regression test and fix pending) |
 
 ## Bugs
 
@@ -32,16 +33,16 @@
 \n### Command: npx eslint .\n
 \n### Command: npx knip; echo "knip exit: 0"\n
 Unused files (10)
-seed-measure.ts                      
-src/components/ui/avatar.tsx         
-src/components/ui/badge.tsx          
-src/components/ui/drawer.tsx         
+seed-measure.ts
+src/components/ui/avatar.tsx
+src/components/ui/badge.tsx
+src/components/ui/drawer.tsx
 src/components/ui/navigation-menu.tsx
-src/components/ui/scroll-area.tsx    
-src/components/ui/sheet.tsx          
-src/components/ui/skeleton.tsx       
-src/components/ui/table.tsx          
-test_ensureme.ts                     
+src/components/ui/scroll-area.tsx
+src/components/ui/sheet.tsx
+src/components/ui/skeleton.tsx
+src/components/ui/table.tsx
+test_ensureme.ts
 Unused dependencies (3)
 @hookform/resolvers  package.json:17:6
 framer-motion        package.json:23:6
@@ -56,63 +57,63 @@ glob  src/__tests__/no-stubs.test.ts:4:26
 Unresolved imports (1)
 ../src/lib/notifications.ts  tests/notifications.test.mjs:4:35
 Unused exports (48)
-ErrorBoundary                  class     src/components/ErrorBoundary.tsx:15:14              
-PersonActivityFeed             function  src/components/person/PersonActivityFeed.tsx:22:17  
-PersonBalanceSummary           function  src/components/person/PersonBalanceSummary.tsx:31:17
-PersonHeader                   function  src/components/person/PersonHeader.tsx:21:17        
-AlertAction                              src/components/ui/alert.tsx:75:47                   
-buttonVariants                           src/components/ui/button.tsx:57:18                  
-CardFooter                               src/components/ui/card.tsx:97:3                     
-CardAction                               src/components/ui/card.tsx:99:3                     
-ChartLegend                              src/components/ui/chart.tsx:368:3                   
-ChartLegendContent                       src/components/ui/chart.tsx:369:3                   
-ChartStyle                               src/components/ui/chart.tsx:370:3                   
-ConfirmDialog                  function  src/components/ui/ConfirmDialog.tsx:23:17           
-CurrencyIcon                   function  src/components/ui/CurrencyIcon.tsx:7:17             
-DialogClose                              src/components/ui/dialog.tsx:149:3                  
-DialogOverlay                            src/components/ui/dialog.tsx:154:3                  
-DialogPortal                             src/components/ui/dialog.tsx:155:3                  
-DialogTrigger                            src/components/ui/dialog.tsx:157:3                  
-DropdownMenuPortal                       src/components/ui/dropdown-menu.tsx:253:3           
-DropdownMenuGroup                        src/components/ui/dropdown-menu.tsx:256:3           
-DropdownMenuLabel                        src/components/ui/dropdown-menu.tsx:257:3           
-DropdownMenuCheckboxItem                 src/components/ui/dropdown-menu.tsx:259:3           
-DropdownMenuRadioGroup                   src/components/ui/dropdown-menu.tsx:260:3           
-DropdownMenuRadioItem                    src/components/ui/dropdown-menu.tsx:261:3           
-DropdownMenuSeparator                    src/components/ui/dropdown-menu.tsx:262:3           
-DropdownMenuShortcut                     src/components/ui/dropdown-menu.tsx:263:3           
-DropdownMenuSub                          src/components/ui/dropdown-menu.tsx:264:3           
-DropdownMenuSubTrigger                   src/components/ui/dropdown-menu.tsx:265:3           
-DropdownMenuSubContent                   src/components/ui/dropdown-menu.tsx:266:3           
-PopoverDescription                       src/components/ui/popover.tsx:83:3                  
-PopoverHeader                            src/components/ui/popover.tsx:84:3                  
-PopoverTitle                             src/components/ui/popover.tsx:85:3                  
-SelectGroup                              src/components/ui/select.tsx:190:3                  
-SelectLabel                              src/components/ui/select.tsx:192:3                  
-SelectScrollDownButton                   src/components/ui/select.tsx:193:3                  
-SelectScrollUpButton                     src/components/ui/select.tsx:194:3                  
-SelectSeparator                          src/components/ui/select.tsx:195:3                  
-tabsListVariants                         src/components/ui/tabs.tsx:79:52                    
-Tooltip                                  src/components/ui/tooltip.tsx:63:10                 
-TooltipTrigger                           src/components/ui/tooltip.tsx:63:19                 
-TooltipContent                           src/components/ui/tooltip.tsx:63:35                 
-SplitLocalDB                   class     src/db/db.ts:15:14                                  
-updateExpense                  function  src/db/repositories.ts:32:23                        
-getActiveExpensesByGroupId     function  src/db/repositories.ts:220:23                       
-getActiveSettlementsByGroupId  function  src/db/repositories.ts:343:23                       
-getPersonByPhone               function  src/db/repositories.ts:354:23                       
-seedSampleData                 function  src/db/repositories.ts:506:23                       
-MONTH_SHORT                              src/lib/date.ts:104:23                              
-formatWhatsAppDate             function  src/lib/whatsapp.ts:6:17                            
+ErrorBoundary class src/components/ErrorBoundary.tsx:15:14
+PersonActivityFeed function src/components/person/PersonActivityFeed.tsx:22:17
+PersonBalanceSummary function src/components/person/PersonBalanceSummary.tsx:31:17
+PersonHeader function src/components/person/PersonHeader.tsx:21:17
+AlertAction src/components/ui/alert.tsx:75:47
+buttonVariants src/components/ui/button.tsx:57:18
+CardFooter src/components/ui/card.tsx:97:3
+CardAction src/components/ui/card.tsx:99:3
+ChartLegend src/components/ui/chart.tsx:368:3
+ChartLegendContent src/components/ui/chart.tsx:369:3
+ChartStyle src/components/ui/chart.tsx:370:3
+ConfirmDialog function src/components/ui/ConfirmDialog.tsx:23:17
+CurrencyIcon function src/components/ui/CurrencyIcon.tsx:7:17
+DialogClose src/components/ui/dialog.tsx:149:3
+DialogOverlay src/components/ui/dialog.tsx:154:3
+DialogPortal src/components/ui/dialog.tsx:155:3
+DialogTrigger src/components/ui/dialog.tsx:157:3
+DropdownMenuPortal src/components/ui/dropdown-menu.tsx:253:3
+DropdownMenuGroup src/components/ui/dropdown-menu.tsx:256:3
+DropdownMenuLabel src/components/ui/dropdown-menu.tsx:257:3
+DropdownMenuCheckboxItem src/components/ui/dropdown-menu.tsx:259:3
+DropdownMenuRadioGroup src/components/ui/dropdown-menu.tsx:260:3
+DropdownMenuRadioItem src/components/ui/dropdown-menu.tsx:261:3
+DropdownMenuSeparator src/components/ui/dropdown-menu.tsx:262:3
+DropdownMenuShortcut src/components/ui/dropdown-menu.tsx:263:3
+DropdownMenuSub src/components/ui/dropdown-menu.tsx:264:3
+DropdownMenuSubTrigger src/components/ui/dropdown-menu.tsx:265:3
+DropdownMenuSubContent src/components/ui/dropdown-menu.tsx:266:3
+PopoverDescription src/components/ui/popover.tsx:83:3
+PopoverHeader src/components/ui/popover.tsx:84:3
+PopoverTitle src/components/ui/popover.tsx:85:3
+SelectGroup src/components/ui/select.tsx:190:3
+SelectLabel src/components/ui/select.tsx:192:3
+SelectScrollDownButton src/components/ui/select.tsx:193:3
+SelectScrollUpButton src/components/ui/select.tsx:194:3
+SelectSeparator src/components/ui/select.tsx:195:3
+tabsListVariants src/components/ui/tabs.tsx:79:52
+Tooltip src/components/ui/tooltip.tsx:63:10
+TooltipTrigger src/components/ui/tooltip.tsx:63:19
+TooltipContent src/components/ui/tooltip.tsx:63:35
+SplitLocalDB class src/db/db.ts:15:14
+updateExpense function src/db/repositories.ts:32:23
+getActiveExpensesByGroupId function src/db/repositories.ts:220:23
+getActiveSettlementsByGroupId function src/db/repositories.ts:343:23
+getPersonByPhone function src/db/repositories.ts:354:23
+seedSampleData function src/db/repositories.ts:506:23
+MONTH_SHORT src/lib/date.ts:104:23
+formatWhatsAppDate function src/lib/whatsapp.ts:6:17
 Unused exported types (1)
 ConfirmDialogProps  interface  src/components/ui/ConfirmDialog.tsx:11:18
 Duplicate exports (6)
-ErrorBoundary|default         src/components/ErrorBoundary.tsx              
-PersonActivityFeed|default    src/components/person/PersonActivityFeed.tsx  
-PersonBalanceSummary|default  src/components/person/PersonBalanceSummary.tsx
-PersonHeader|default          src/components/person/PersonHeader.tsx        
-ConfirmDialog|default         src/components/ui/ConfirmDialog.tsx           
-CurrencyIcon|default          src/components/ui/CurrencyIcon.tsx            
+ErrorBoundary|default src/components/ErrorBoundary.tsx
+PersonActivityFeed|default src/components/person/PersonActivityFeed.tsx
+PersonBalanceSummary|default src/components/person/PersonBalanceSummary.tsx
+PersonHeader|default src/components/person/PersonHeader.tsx
+ConfirmDialog|default src/components/ui/ConfirmDialog.tsx
+CurrencyIcon|default src/components/ui/CurrencyIcon.tsx
 knip exit: 1
 \n### Command: npx vitest run --reporter=verbose\n
 
@@ -1007,3 +1008,234 @@ src/pages/SettleUp.tsx:155:                setUserAmountStr((fullOutstandingMino
 src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 \n### Command: npm audit --omit=dev\n
 found 0 vulnerabilities
+
+## Follow-up audit (2026-12-27)
+
+The previous AUDIT-02 verification was true for the earlier lockfile state, but it does not hold for the current checked-in lockfile. The current advisory database reports production dependency vulnerabilities. AUDIT-02 is therefore reopened. No dependency changes were made because they require user approval.
+
+### Summary and findings
+
+| ID | Severity | Area | file:line | Status |
+|---|---|---|---|---|
+| AUDIT-02 | High | Dependency security | package.json, package-lock.json | Open |
+| AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Open |
+
+### AUDIT-03: Largest-remainder allocation can violate the exact-total invariant
+
+- Description: Floating-point proportional multiplication can make the sum of floored shares exceed a valid safe-integer total. The computed `difference` then becomes negative, and the allocation loop does not subtract the extra minor unit.
+- Reproduction: With total `7960998201786367` and weights `[586508581, 431384817]`, the current allocation calculation produces `[4587114689856034, 3373883511930334]`; their sum is `7960998201786368`, one minor unit more than the input.
+- Root cause: `totalAmountMinor * (weight / totalWeight)` uses binary floating-point arithmetic for money at `src/domain/allocation.ts:28`; the correction loop only handles positive differences at lines 54-57.
+- Impact: Splits can charge a combined amount that does not equal the original total, violating the app's ledger invariant.
+- Regression test: Pending (must fail before the fix).
+- Fix/commit: Pending.
+
+### AUDIT-02 current evidence
+
+- `npm audit --omit=dev` exits 1 and reports 14 vulnerabilities: 1 low, 7 moderate, 4 high, and 2 critical in the dependency tree included by the audit command. The direct/indirect packages include `react-router-dom`/`react-router`, `zod`, `vite`, `cross-spawn`, and others.
+- Reproduction: Run `npm audit --omit=dev`.
+- Fix is not attempted: dependency changes are explicitly approval-gated.
+
+### Baseline Stage 1 checks (after `npm ci` from the existing lockfile)
+
+The first attempt at TypeScript, ESLint, Vitest, and build checks occurred before dependencies were installed and failed with missing-package errors. `npm ci` installed the exact existing lockfile (`added 816 packages, and audited 817 packages in 58s`; `35 vulnerabilities (1 low, 22 moderate, 10 high, 2 critical)`). The Stage 1 checks below were then rerun with those dependencies present. `npm ci` did not modify package manifests or the lockfile.
+
+#### `npx tsc -b --noEmit`
+
+```text
+(no output; exit code 0)
+```
+
+#### `npx eslint .`
+
+```text
+(no output; exit code 0)
+```
+
+#### `npx knip; echo "knip exit: $?"`
+
+```text
+Unused files (10)
+seed-measure.ts
+src/components/ui/avatar.tsx
+src/components/ui/badge.tsx
+src/components/ui/drawer.tsx
+src/components/ui/navigation-menu.tsx
+src/components/ui/scroll-area.tsx
+src/components/ui/sheet.tsx
+src/components/ui/skeleton.tsx
+src/components/ui/table.tsx
+test_ensureme.ts
+Unused dependencies (3)
+@hookform/resolvers  package.json:17:6
+framer-motion        package.json:23:6
+react-hook-form      package.json:28:6
+Unused devDependencies (4)
+clsx            package.json:45:6
+shadcn          package.json:54:6
+sharp           package.json:55:6
+tailwind-merge  package.json:56:6
+Unlisted dependencies (1)
+glob  src/__tests__/no-stubs.test.ts:4:26
+Unresolved imports (1)
+../src/lib/notifications.ts  tests/notifications.test.mjs:4:35
+Unused exports (48)
+ErrorBoundary class src/components/ErrorBoundary.tsx:15:14
+PersonActivityFeed function src/components/person/PersonActivityFeed.tsx:22:17
+PersonBalanceSummary function src/components/person/PersonBalanceSummary.tsx:31:17
+PersonHeader function src/components/person/PersonHeader.tsx:21:17
+AlertAction src/components/ui/alert.tsx:75:47
+buttonVariants src/components/ui/button.tsx:57:18
+CardFooter src/components/ui/card.tsx:97:3
+CardAction src/components/ui/card.tsx:99:3
+ChartLegend src/components/ui/chart.tsx:368:3
+ChartLegendContent src/components/ui/chart.tsx:369:3
+ChartStyle src/components/ui/chart.tsx:370:3
+ConfirmDialog function src/components/ui/ConfirmDialog.tsx:23:17
+CurrencyIcon function src/components/ui/CurrencyIcon.tsx:7:17
+DialogClose src/components/ui/dialog.tsx:149:3
+DialogOverlay src/components/ui/dialog.tsx:154:3
+DialogPortal src/components/ui/dialog.tsx:155:3
+DialogTrigger src/components/ui/dialog.tsx:157:3
+DropdownMenuPortal src/components/ui/dropdown-menu.tsx:253:3
+DropdownMenuGroup src/components/ui/dropdown-menu.tsx:256:3
+DropdownMenuLabel src/components/ui/dropdown-menu.tsx:257:3
+DropdownMenuCheckboxItem src/components/ui/dropdown-menu.tsx:259:3
+DropdownMenuRadioGroup src/components/ui/dropdown-menu.tsx:260:3
+DropdownMenuRadioItem src/components/ui/dropdown-menu.tsx:261:3
+DropdownMenuSeparator src/components/ui/dropdown-menu.tsx:262:3
+DropdownMenuShortcut src/components/ui/dropdown-menu.tsx:263:3
+DropdownMenuSub src/components/ui/dropdown-menu.tsx:264:3
+DropdownMenuSubTrigger src/components/ui/dropdown-menu.tsx:265:3
+DropdownMenuSubContent src/components/ui/dropdown-menu.tsx:266:3
+PopoverDescription src/components/ui/popover.tsx:83:3
+PopoverHeader src/components/ui/popover.tsx:84:3
+PopoverTitle src/components/ui/popover.tsx:85:3
+SelectGroup src/components/ui/select.tsx:190:3
+SelectLabel src/components/ui/select.tsx:192:3
+SelectScrollDownButton src/components/ui/select.tsx:193:3
+SelectScrollUpButton src/components/ui/select.tsx:194:3
+SelectSeparator src/components/ui/select.tsx:195:3
+tabsListVariants src/components/ui/tabs.tsx:79:52
+Tooltip src/components/ui/tooltip.tsx:63:10
+TooltipTrigger src/components/ui/tooltip.tsx:63:19
+TooltipContent src/components/ui/tooltip.tsx:63:35
+SplitLocalDB class src/db/db.ts:15:14
+updateExpense function src/db/repositories.ts:32:23
+getActiveExpensesByGroupId function src/db/repositories.ts:220:23
+getActiveSettlementsByGroupId function src/db/repositories.ts:343:23
+getPersonByPhone function src/db/repositories.ts:354:23
+seedSampleData function src/db/repositories.ts:506:23
+MONTH_SHORT src/lib/date.ts:104:23
+formatWhatsAppDate src/lib/whatsapp.ts:6:17
+Unused exported types (1)
+ConfirmDialogProps  interface  src/components/ui/ConfirmDialog.tsx:11:18
+Duplicate exports (6)
+ErrorBoundary|default src/components/ErrorBoundary.tsx
+PersonActivityFeed|default src/components/person/PersonActivityFeed.tsx
+PersonBalanceSummary|default src/components/person/PersonBalanceSummary.tsx
+PersonHeader|default src/components/person/PersonHeader.tsx
+ConfirmDialog|default src/components/ui/ConfirmDialog.tsx
+CurrencyIcon|default src/components/ui/CurrencyIcon.tsx
+knip exit: 1
+```
+
+#### `npx vitest run --reporter=verbose`
+
+```text
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default version of Vite:
+  - `__dirname` (vitest.config.ts:14:25). Use `import.meta.dirname` instead
+Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+
+ RUN  v5.0.3 /home/runner/work/Expense_Tracker/Expense_Tracker
+
+ Test Files  21 passed (21)
+      Tests  93 passed (93)
+   Start at  15:10:43
+   Duration  12.34s (import 33%, environment 30%, tests 23%, transform 9%, setup 5%, worker 1%)
+```
+
+#### `npm run build; ls -la dist`
+
+```text
+> splitlocal@0.0.0 build
+> tsc -b && vite build
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default version of Vite:
+  - `__dirname` (vite.config.ts:74:25). Use `import.meta.dirname` instead
+Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 3007 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/registerSW.js                          0.13 kB
+dist/manifest.webmanifest                   0.56 kB
+dist/index.html                             1.30 kB │ gzip:   0.58 kB
+dist/assets/index-f3H0ZoJ0.css             74.79 kB │ gzip:  13.81 kB
+dist/assets/rolldown-runtime-hePW80VL.js    0.71 kB │ gzip:   0.42 kB
+dist/assets/db-CPEqVTd7.js                 96.50 kB │ gzip:  31.76 kB
+dist/assets/vendor-B10xaJoN.js            218.48 kB │ gzip:  70.26 kB
+dist/assets/charts-DhEYLbmZ.js            397.80 kB │ gzip: 113.88 kB
+dist/assets/index-Xbrpi0Uk.js             605.16 kB │ gzip: 174.45 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.24s
+
+PWA v1.3.0
+mode      generateSW
+precache  20 entries (2913.42 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-9c191d2f.js
+total 1316
+drwxrwxr-x  4 runner runner   4096 Dec 27 15:10 .
+drwxrwxr-x 12 runner runner   4096 Dec 27 15:10 ..
+-rw-rw-r--  1 runner runner 515002 Dec 27 15:10 SplitLocal Brush Logo Light.png
+-rw-rw-r--  1 runner runner 762857 Dec 27 15:10 SplitLocal Brush Logo.png
+-rw-rw-r--  1 runner runner     19 Dec 27 15:10 _redirects
+drwxrwxr-x  2 runner runner   4096 Dec 27 15:10 assets
+-rw-rw-r--  1 runner runner   3243 Dec 27 15:10 favicon.png
+drwxrwxr-x  2 runner runner   4096 Dec 27 15:10 icons
+-rw-rw-r--  1 runner runner   5031 Dec 27 15:10 icons.svg
+-rw-rw-r--  1 runner runner   1308 Dec 27 15:10 index.html
+-rw-rw-r--  1 runner runner    134 Dec 27 15:10 registerSW.js
+-rw-rw-r--  1 runner runner  15112 Dec 27 15:10 workbox-9c191d2f.js
+```
+
+#### `grep -rnEi "TODO|FIXME|coming soon|not implemented|alert\(|confirm\(|prompt\(" src`
+
+```text
+src/components/ui/ConfirmDialog.tsx:54:              await onConfirm();
+src/components/ui/alert.tsx:21:function Alert({
+src/components/WelcomeModal.tsx:40:      setInstallPrompt(e as BeforeInstallPromptEvent);
+src/components/WelcomeModal.tsx:60:        setInstallPrompt(null);
+src/__tests__/no-stubs.test.ts:16:      if (/TODO|FIXME|coming soon|not implemented/i.test(line)) return true;
+```
+
+#### `grep -rnE "as any|@ts-ignore|dangerouslySetInnerHTML|parseFloat|toFixed|fetch\(|XMLHttpRequest|WebSocket|supabase|axios|console\.log" src`
+
+```text
+src/lib/__tests__/utils.test.ts:26:      getRandomValues: (arr: Uint8Array) => originalCrypto.getRandomValues(arr as any),
+src/pages/SettleUp.tsx:53:  const amountStr = userAmountStr ?? (netBalance !== 0 ? (Math.abs(netBalance) / 100).toFixed(2) : '');
+src/pages/SettleUp.tsx:155:                setUserAmountStr((fullOutstandingMinor / 100).toFixed(2));
+src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+```
+
+### NOT VERIFIED (at this stage)
+
+- Browser-level responsive/offline tests were not run in this follow-up.
+- The Stage 1 commands above were run. `npx knip` exits 1 due its reported findings; this is recorded, not treated as passing.
+- Security fixes for AUDIT-02 are not performed because dependency modifications require user approval.
+
+### Follow-up audit status before fixes
+
+| ID | Status | Evidence / next action |
+|---|---|---|
+| AUDIT-01 | Fixed | Prior regression test and commit `8fd33f2`; retained from prior audit. |
+| AUDIT-02 | Open | Current `npm audit --omit=dev` exits 1; dependency change approval required. |
+| AUDIT-03 | Open | Exact-total allocation defect reproduced; regression test/fix pending. |
+
+Verdict at this stage: **Not ready**.
