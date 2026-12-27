@@ -4,6 +4,7 @@ import { db } from '../../db/db';
 import { formatMoney } from '../../lib/money';
 import { sendWhatsAppReminder } from '../../lib/whatsapp';
 import { Button } from '@/components/ui/button';
+import useReminderConfirmation from '../../hooks/useReminderConfirmation';
 import {
   MessageCircle,
   CheckCircle2,
@@ -44,6 +45,7 @@ export function PersonBalanceSummary({
   settings,
 }: PersonBalanceSummaryProps) {
   const navigate = useNavigate();
+  const { askSent, confirmationDialog } = useReminderConfirmation();
 
   return (
     <div className="bg-card rounded-2xl border p-5 sm:p-6 shadow-xs space-y-5">
@@ -95,7 +97,6 @@ export function PersonBalanceSummary({
               onClick={() => {
                 if (settings) {
                   const openLink = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
-                  const askSent = () => true;
                   const logReminder = async (rem: Reminder) => {
                     await db.reminders.add(rem);
                   };
@@ -184,6 +185,7 @@ export function PersonBalanceSummary({
           </div>
         </div>
       </div>
+      {confirmationDialog}
     </div>
   );
 }

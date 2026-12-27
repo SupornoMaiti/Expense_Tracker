@@ -11,10 +11,12 @@ import { MessageCircle, UserPlus, ArrowRight } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useState } from 'react';
 import { AddFriendModal } from '../components/AddFriendModal';
+import useReminderConfirmation from '../hooks/useReminderConfirmation';
 
 export default function Friends() {
   const navigate = useNavigate();
   const [addFriendOpen, setAddFriendOpen] = useState(false);
+  const { askSent, confirmationDialog } = useReminderConfirmation();
   const people = useLiveQuery(() => getActivePeople()) || [];
   const expenses = useLiveQuery(() => getActiveExpenses()) || [];
   const settlements = useLiveQuery(() => getActiveSettlements()) || [];
@@ -140,7 +142,6 @@ export default function Friends() {
                           onClick={() => {
                             if (settings) {
                               const openLink = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
-                              const askSent = () => true; // No longer used, handled directly in sendWhatsAppReminder
                               const logReminder = async (rem: Reminder) => { await db.reminders.add(rem); };
                               const now = () => new Date().toISOString();
                               sendWhatsAppReminder(friend, myId, expenses, settlements, settings, { openLink, askSent, logReminder, now });
@@ -164,6 +165,7 @@ export default function Friends() {
 
 
       {addFriendOpen && <AddFriendModal onClose={() => setAddFriendOpen(false)} />}
+      {confirmationDialog}
     </div>
   );
 }
