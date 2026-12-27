@@ -2459,6 +2459,8 @@ src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixe
 | AUDIT-02 | High | Open | `npm audit --omit=dev` exits 1 and reports 14 vulnerabilities; remediation requires dependency-change approval. |
 | AUDIT-03 | Medium | Fixed | Commit `b102a5f017579401472b3415264f9c71998ff5`; exact integer allocation regression test. |
 | AUDIT-04 | Medium | Fixed | Commit `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`; exact settlement amount input regression test. |
+| AUDIT-05 | Medium | Fixed | Commit `91591600513d72a7a014dc9c9a4f237b46d37ec6`; `does not open or log a reminder when the friend does not owe money`. |
+| AUDIT-06 | Medium | Fixed | Commit `5e4790b97ae18b6887dc4085f6651b3155b20551`; explicit yes/no confirmation tests. |
 
 Verdict: **Not ready**.
 ## Continuation closeout
