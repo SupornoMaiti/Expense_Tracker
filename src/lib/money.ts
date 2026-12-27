@@ -42,6 +42,17 @@ export function parseDecimalToMinor(input: string): number {
   return minor;
 }
 
+export function formatMinorForInput(minor: number): string {
+  if (!Number.isSafeInteger(minor) || minor < 0) {
+    throw new Error('Amount must be a non-negative safe integer');
+  }
+
+  const amount = BigInt(minor);
+  const whole = amount / 100n;
+  const fractional = (amount % 100n).toString().padStart(2, '0');
+  return `${whole}.${fractional}`;
+}
+
 function getLocaleForCurrency(currency: string): string {
   switch (currency.toUpperCase()) {
     case 'INR':
