@@ -5,9 +5,9 @@
 | ID | Severity | Area | file:line | Status |
 |---|---|---|---|---|
 | AUDIT-01 | Medium | Money input validation | src/lib/money.ts:27-29 | Fixed (commit: `8fd33f2`, test: `parseDecimalToMinor rejects inputs with more than two decimal places`) |
-| AUDIT-02 | High | Dependency security | package.json, package-lock.json | Open (2026-12-27 `npm audit --omit=dev` reports 14 production-tree vulnerabilities; dependency changes require approval) |
+| AUDIT-02 | High | Dependency security | package.json, package-lock.json | Open (2026-12-27 `npm audit --omit=dev` reports 14 vulnerabilities; dependency changes require approval) |
 | AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Fixed (commit: `b102a5f`, test: `allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding`) |
-| AUDIT-04 | Medium | Settlement amount input | src/pages/SettleUp.tsx:53,155 | Open (safe-integer cents are converted to decimal input with floating-point division and `toFixed`) |
+| AUDIT-04 | Medium | Settlement amount input | src/pages/SettleUp.tsx:53,155 | Fixed (commit: `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`, test: `formats safe-integer minor units for an amount input without losing a cent`) |
 
 ## Bugs
 
@@ -1012,7 +1012,7 @@ found 0 vulnerabilities
 
 ## Follow-up audit (2026-12-27)
 
-The previous AUDIT-02 verification was true for the earlier lockfile state, but it does not hold for the current checked-in lockfile. The current advisory database reports production dependency vulnerabilities. AUDIT-02 is therefore reopened. No dependency changes were made because they require user approval.
+The previous AUDIT-02 verification was true for the earlier lockfile state, but it does not hold for the current checked-in lockfile. The current advisory database reports dependency vulnerabilities when run with the specified `--omit=dev` command. AUDIT-02 is therefore reopened. No dependency changes were made because they require user approval.
 
 ### Summary and findings
 
@@ -1045,7 +1045,11 @@ The previous AUDIT-02 verification was true for the earlier lockfile state, but 
 - Reproduction: `minor = 8760366536536882`; `(minor / 100).toFixed(2)` yields `87603665365368.81`, which represents `8760366536536881` minor units, one less than the on-screen balance.
 - Root cause: Floating-point money conversion in `src/pages/SettleUp.tsx:53` and `src/pages/SettleUp.tsx:155`.
 - Impact: Prefilled settlement amount can differ from the displayed ledger balance by one minor unit.
-- Regression test/fix/commit: Pending.
+- Regression test: `src/lib/__tests__/money.test.ts` → `formats safe-integer minor units for an amount input without losing a cent`.
+- Regression test first failed because the exact formatter did not yet exist (`formatMinorForInput is not a function`).
+- Fix: add `formatMinorForInput` using BigInt and use it to create the default and full-balance settlement input strings.
+- Commit: `ec221af78e8208e73f8c3ab3e80ca997e2a01b12` (`fix(money): preserve settlement cents in input [AUDIT-04]`).
+- Verification: regression/targeted money tests pass (11/11), full Vitest passes (95/95), TypeScript exits 0, and CodeQL reports 0 alerts.
 
 ### Baseline Stage 1 checks (after `npm ci` from the existing lockfile)
 
@@ -1599,6 +1603,354 @@ src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixe
 | AUDIT-01 | Medium | Fixed | Commit `8fd33f2`; `parseDecimalToMinor rejects inputs with more than two decimal places`. |
 | AUDIT-02 | High | Open | `npm audit --omit=dev` exits 1 and reports 14 vulnerabilities; remediation requires dependency-change approval. |
 | AUDIT-03 | Medium | Fixed | Commit `b102a5f017579401472b3415264f9c71998ff5ef`; regression test listed above. |
-| AUDIT-04 | Medium | Open | Settlement input formatting loses one cent for a safe integer balance; regression test/fix pending. |
+| AUDIT-04 | Medium | Fixed | Commit `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`; regression test `formats safe-integer minor units for an amount input without losing a cent`. |
+
+Verdict: **Not ready**.
+
+### AUDIT-04 regression verification
+
+Before fix:
+
+```text
+× src/lib/__tests__/money.test.ts > formatMoney > formats safe-integer minor units for an amount input without losing a cent
+  → formatMinorForInput is not a function
+
+ FAIL  src/lib/__tests__/money.test.ts > formatMoney > formats safe-integer minor units for an amount input without losing a cent
+TypeError: formatMinorForInput is not a function
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 passed (11)
+```
+
+After fix (`npx vitest run src/lib/__tests__/money.test.ts --reporter=verbose`):
+
+```text
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats safe-integer minor units for an amount input without losing a cent
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats exactly 0
+✓ src/lib/__tests__/money.test.ts > formatMoney > parseDecimalToMinor > rejects inputs with more than two decimal places
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats 1 minor unit
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats 99 minor units
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats 100 minor units
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats 10000000 minor units as 1,00,000.00
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats negative amounts
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats non-INR currency
+✓ src/lib/__tests__/money.test.ts > formatMoney > formats large non-INR currency with standard 3-digit grouping
+✓ src/lib/__tests__/money.test.ts > formatMoney > WhatsApp amount string equals on-screen string
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  15:18:10
+   Duration  375ms (transform 50%, setup 21%, tests 15%, import 11%, worker 3%)
+```
+
+### Final Stage 1 rerun after AUDIT-04 (2026-12-27)
+
+The immediately preceding final-check transcript above this section was run before AUDIT-04 was fixed and is superseded by this rerun.
+
+#### `npx tsc -b --noEmit`
+
+```text
+(no output; exit code 0)
+```
+
+#### `npx eslint .`
+
+```text
+(no output; exit code 0)
+```
+
+#### `npx knip; echo "knip exit: $?"`
+
+```text
+Unused files (10)
+seed-measure.ts
+src/components/ui/avatar.tsx
+src/components/ui/badge.tsx
+src/components/ui/drawer.tsx
+src/components/ui/navigation-menu.tsx
+src/components/ui/scroll-area.tsx
+src/components/ui/sheet.tsx
+src/components/ui/skeleton.tsx
+src/components/ui/table.tsx
+test_ensureme.ts
+Unused dependencies (3)
+@hookform/resolvers  package.json:17:6
+framer-motion        package.json:23:6
+react-hook-form      package.json:28:6
+Unused devDependencies (4)
+clsx            package.json:45:6
+shadcn          package.json:54:6
+sharp           package.json:55:6
+tailwind-merge  package.json:56:6
+Unlisted dependencies (1)
+glob  src/__tests__/no-stubs.test.ts:4:26
+Unresolved imports (1)
+../src/lib/notifications.ts  tests/notifications.test.mjs:4:35
+Unused exports (48)
+ErrorBoundary class src/components/ErrorBoundary.tsx:15:14
+PersonActivityFeed function src/components/person/PersonActivityFeed.tsx:22:17
+PersonBalanceSummary function src/components/person/PersonBalanceSummary.tsx:31:17
+PersonHeader function src/components/person/PersonHeader.tsx:21:17
+AlertAction src/components/ui/alert.tsx:75:47
+buttonVariants src/components/ui/button.tsx:57:18
+CardFooter src/components/ui/card.tsx:97:3
+CardAction src/components/ui/card.tsx:99:3
+ChartLegend src/components/ui/chart.tsx:368:3
+ChartLegendContent src/components/ui/chart.tsx:369:3
+ChartStyle src/components/ui/chart.tsx:370:3
+ConfirmDialog function src/components/ui/ConfirmDialog.tsx:23:17
+CurrencyIcon function src/components/ui/CurrencyIcon.tsx:7:17
+DialogClose src/components/ui/dialog.tsx:149:3
+DialogOverlay src/components/ui/dialog.tsx:154:3
+DialogPortal src/components/ui/dialog.tsx:155:3
+DialogTrigger src/components/ui/dialog.tsx:157:3
+DropdownMenuPortal src/components/ui/dropdown-menu.tsx:253:3
+DropdownMenuGroup src/components/ui/dropdown-menu.tsx:256:3
+DropdownMenuLabel src/components/ui/dropdown-menu.tsx:257:3
+DropdownMenuCheckboxItem src/components/ui/dropdown-menu.tsx:259:3
+DropdownMenuRadioGroup src/components/ui/dropdown-menu.tsx:260:3
+DropdownMenuRadioItem src/components/ui/dropdown-menu.tsx:261:3
+DropdownMenuSeparator src/components/ui/dropdown-menu.tsx:262:3
+DropdownMenuShortcut src/components/ui/dropdown-menu.tsx:263:3
+DropdownMenuSub src/components/ui/dropdown-menu.tsx:264:3
+DropdownMenuSubTrigger src/components/ui/dropdown-menu.tsx:265:3
+DropdownMenuSubContent src/components/ui/dropdown-menu.tsx:266:3
+PopoverDescription src/components/ui/popover.tsx:83:3
+PopoverHeader src/components/ui/popover.tsx:84:3
+PopoverTitle src/components/ui/popover.tsx:85:3
+SelectGroup src/components/ui/select.tsx:190:3
+SelectLabel src/components/ui/select.tsx:192:3
+SelectScrollDownButton src/components/ui/select.tsx:193:3
+SelectScrollUpButton src/components/ui/select.tsx:194:3
+SelectSeparator src/components/ui/select.tsx:195:3
+tabsListVariants src/components/ui/tabs.tsx:79:52
+Tooltip src/components/ui/tooltip.tsx:63:10
+TooltipTrigger src/components/ui/tooltip.tsx:63:19
+TooltipContent src/components/ui/tooltip.tsx:63:35
+SplitLocalDB class src/db/db.ts:15:14
+updateExpense function src/db/repositories.ts:32:23
+getActiveExpensesByGroupId function src/db/repositories.ts:220:23
+getActiveSettlementsByGroupId function src/db/repositories.ts:343:23
+getPersonByPhone function src/db/repositories.ts:354:23
+seedSampleData function src/db/repositories.ts:506:23
+MONTH_SHORT src/lib/date.ts:104:23
+formatWhatsAppDate src/lib/whatsapp.ts:6:17
+Unused exported types (1)
+ConfirmDialogProps interface src/components/ui/ConfirmDialog.tsx:11:18
+Duplicate exports (6)
+ErrorBoundary|default src/components/ErrorBoundary.tsx
+PersonActivityFeed|default src/components/person/PersonActivityFeed.tsx
+PersonBalanceSummary|default src/components/person/PersonBalanceSummary.tsx
+PersonHeader|default src/components/person/PersonHeader.tsx
+ConfirmDialog|default src/components/ui/ConfirmDialog.tsx
+CurrencyIcon|default src/components/ui/CurrencyIcon.tsx
+knip exit: 1
+```
+
+#### `npx vitest run --reporter=verbose`
+
+```text
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.ts:14:25). Use `import.meta.dirname` instead
+Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+
+ RUN  v5.0.3 /home/runner/work/Expense_Tracker/Expense_Tracker
+
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > merge twice gives no duplicates 994ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > Replace with a corrupt file leaves data untouched 241ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > a backup containing a Me, merged into a DB that has its own Me, results in exactly one Me 400ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > a newer schemaVersion is rejected with a clear message 208ms
+ ✓ src/__tests__/backup.test.tsx > Backup Import/Export > export then import into an empty DB gives identical balances 593ms
+ ✓ src/__tests__/activityAndSettlementReset.test.tsx > Activity Share View and Friend Settlement Reset > Feature 1: Activity Tab (My Share & User Transactions) > shows user share by default and filters to transactions involving user 997ms
+ ✓ src/__tests__/layout.test.tsx > App Layout Navigation > renders all nav items and settings at both widths 931ms
+ ✓ src/__tests__/activityAndSettlementReset.test.tsx > Activity Share View and Friend Settlement Reset > Feature 2: Friend Section (Amount to be Settled & Reset after Settlement) > shows Amount to be Settled and resets subcards after settlement 316ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > creates and retrieves an expense 23ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > fails to create an expense if invariants are violated 4ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > soft deletes an expense 10ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > cascades soft-delete to linked refund expenses and restores both on undo 35ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > cascades soft-delete to linked refund settlements when parent expense is deleted 25ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > cascades soft-delete to refund settlements when parent settlement is deleted 40ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > resets database to clean slate or sample data 8ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > createRefundForExpense correctly assigns payers and shares summing to amountMinor (C1) 2ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > getActiveExpenses excludes soft-deleted items (H3) 11ms
+ ✓ src/db/__tests__/repositories.test.ts > repositories > restoreExpense throws when trying to restore child refund whose parent is deleted (M4) 10ms
+ ✓ src/__tests__/dashboardCurrency.test.tsx > Dashboard Currency (H1) > renders configured USD currency symbol instead of hardcoded INR 306ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > buildReminderMessage - Two dates with two entries and one entry, exact expected string 40ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Date conversion: 2026-01-05 becomes 5 Jan 26, with no off-by-one in UTC-8 or UTC+14 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Entries before a zero balance point are excluded 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > A payment appears as a negative line, and the total matches the screen balance 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > When a transaction ties the balance to zero, that tying transaction is included in the message 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Zero and negative balance builds correctly 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Long list truncates, keeps the newest dates, and the total still covers everything 6ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Unknown template variables do not leak raw placeholders 1ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Formats 11 Oct 26 date, +/- amounts with [what for], and directional totals 2ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > Emoji, "&", "#" and newlines in descriptions survive URL encoding in buildWhatsAppUrl 0ms
+ ✓ src/lib/__tests__/whatsapp.test.ts > whatsapp url building > sendWhatsAppReminder logic > logs exactly one reminder immediately 6ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > renders children when no error occurs 66ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > catches render error and displays fallback UI 84ms
+ ✓ src/__tests__/errorBoundary.test.tsx > ErrorBoundary > renders custom fallback if provided 11ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > an existing DB with only "Raj" gets a Me after startup 33ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > two concurrent startups create exactly one Me 6ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > duplicate Me rows are merged with their data repointed 18ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > the Add Expense form renders Me checked and selected on open 423ms
+ ✓ src/__tests__/ensureMe.test.tsx > ensureMe logic > "Biryani 100, Me paid, split Me and Raj" gives Raj a balance of 50 owed to me 86ms
+ ✓ src/db/__tests__/backup.test.ts > Backup and restore logic > exports, wipes, and imports with identical data 42ms
+ ✓ src/db/__tests__/backup.test.ts > Backup and restore logic > JSON backup round trip preserves descriptions starting with = + - @ 3ms
+ ✓ src/db/__tests__/backup.test.ts > Backup and restore logic > deduplicates duplicate phone numbers in people to avoid ConstraintError 5ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computes correct balances for a simple equal split expense 2ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computes correct balances with multi-payer 1ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computes correctly after a partial settlement 0ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > ignores deleted expenses and settlements 2ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > simplifyDebts > simplifies debts efficiently 1ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > simplifyDebts > handles multiple currencies separately 0ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > property test: 1,000 randomized ledgers > always maintains zero sum invariant 42ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > computes correct balance when A pays for B 1ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > settlement settles the pairwise balance 8ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > does not get affected by unrelated third-party expenses 0ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > computeBalances does not throw on imbalanced data and logs a warning (C2) 9ms
+ ✓ src/domain/__tests__/ledger.test.ts > ledger > computePairwiseBalance > getExpensePairwiseImpact distributes shares without rounding artifacts using largest remainder (L1) 1ms
+ ✓ src/domain/__tests__/property.test.ts > property test: 1,000 randomized ledgers (fixed seed) > always maintains zero sum invariant 62ms
+ ✓ src/__tests__/no-stubs.test.ts > Stub-proofing > scans all src files for stubs and alerts 44ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats safe-integer minor units for an amount input without losing a cent 5ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats exactly 0 42ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > parseDecimalToMinor > rejects inputs with more than two decimal places 0ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats 1 minor unit 0ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats 99 minor units 0ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats 100 minor units 5ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats 10000000 minor units as 1,00,000.00 0ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats negative amounts 0ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats non-INR currency 0ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > formats large non-INR currency with standard 3-digit grouping 0ms
+ ✓ src/lib/__tests__/money.test.ts > formatMoney > WhatsApp amount string equals on-screen string 1ms
+ ✓ src/db/__tests__/transactions.test.ts > Dexie Database tests > rolls back a multi-record transaction completely if an error is thrown 23ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > equal split spend equals my share 11ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > I paid but am not a participant is excluded 0ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > deleted and settlements excluded 0ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > two currencies separate 4ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > 2026-01-31 vs 2026-02-01 land in different months 1ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > category totals sum exactly to the period total 18ms
+ ✓ src/domain/__tests__/analyze.test.ts > analyze domain logic > empty period has no NaN 3ms
+ ✓ src/domain/__tests__/allocation.test.ts > allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding 37ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits exactly among 3 equal parts (100 -> 34, 33, 33) 4ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits 1 paisa among 3 people 0ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > calculates percentage accurately and assigns remainders 1ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > throws on exact split if total does not match 1ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > accepts exact splits that match exactly 3ms
+ ✓ src/domain/__tests__/allocation.test.ts > calculateShares > splits using shares accurately 0ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > generates a valid UUID v4 using native crypto.randomUUID 6ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > generates unique IDs across successive calls 1ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > falls back to crypto.getRandomValues when crypto.randomUUID is not a function (e.g. non-secure HTTP / LAN) 7ms
+ ✓ src/lib/__tests__/utils.test.ts > generateId > falls back to RFC4122 v4 generator when crypto is completely undefined 1ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > does not have off-by-one errors across timezones 5ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > formats YYYY-MM-DD to unambiguous DD-MM-YYYY 3ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > preserves existing DD-MM-YYYY 0ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > formats ISO timestamps to DD-MM-YYYY 0ms
+ ✓ src/domain/__tests__/date.test.ts > UTC date handling & DD-MM-YYYY formatting > normalizes DD-MM-YYYY to ISO YYYY-MM-DD for DB storage 0ms
+ ✓ src/lib/__tests__/phone.test.ts > phone normalization > normalizes +91 numbers correctly 5ms
+ ✓ src/lib/__tests__/phone.test.ts > phone normalization > rejects invalid numbers 0ms
+ ✓ src/lib/__tests__/import.test.ts > CSV and parsing logic > parses CSV with commas and quotes inside fields 3ms
+ ✓ src/lib/__tests__/import.test.ts > CSV and parsing logic > protects against formula injection in exports and is idempotent 1ms
+ ✓ src/db/__tests__/migration.test.ts > Database Migration and Upgrade Events > handles blocked upgrades when another tab is open 3ms
+
+ Test Files  21 passed (21)
+      Tests  95 passed (95)
+   Start at  15:19:18
+   Duration  11.38s (environment 35%, import 30%, tests 23%, transform 8%, setup 4%, worker 1%)
+
+     Import  97 modules were evaluated 245 times · 8.46s total, 30% of tracked time
+             ~748ms faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+```
+
+#### `npm run build; ls -la dist`
+
+```text
+> splitlocal@0.0.0 build
+> tsc -b && vite build
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.ts:74:25). Use `import.meta.dirname` instead
+Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 3007 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/registerSW.js                          0.13 kB
+dist/manifest.webmanifest                   0.56 kB
+dist/index.html                             1.30 kB │ gzip:   0.58 kB
+dist/assets/index-f3H0ZoJ0.css             74.79 kB │ gzip:  13.81 kB
+dist/assets/rolldown-runtime-hePW80VL.js    0.71 kB │ gzip:   0.42 kB
+dist/assets/db-CPEqVTd7.js                 96.50 kB │ gzip:  31.76 kB
+dist/assets/vendor-B10xaJoN.js            218.48 kB │ gzip:  70.26 kB
+dist/assets/charts-DhEYLbmZ.js            397.80 kB │ gzip: 113.88 kB
+dist/assets/index-CfDIALVH.js             605.87 kB │ gzip: 174.68 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.21s
+
+PWA v1.3.0
+mode      generateSW
+precache  20 entries (2914.12 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-9c191d2f.js
+total 1316
+drwxrwxr-x  4 runner runner   4096 Dec 27 15:19 .
+drwxrwxr-x 12 runner runner   4096 Dec 27 15:15 ..
+-rw-rw-r--  1 runner runner 515002 Dec 27 15:19 SplitLocal Brush Logo Light.png
+-rw-rw-r--  1 runner runner 762857 Dec 27 15:19 SplitLocal Brush Logo.png
+-rw-rw-r--  1 runner runner     19 Dec 27 15:19 _redirects
+drwxrwxr-x  2 runner runner   4096 Dec 27 15:19 assets
+-rw-rw-r--  1 runner runner   3243 Dec 27 15:19 favicon.png
+drwxrwxr-x  2 runner runner   4096 Dec 27 15:19 icons
+-rw-rw-r--  1 runner runner   5031 Dec 27 15:19 icons.svg
+-rw-rw-r--  1 runner runner   1308 Dec 27 15:19 index.html
+-rw-rw-r--  1 runner runner    134 Dec 27 15:19 registerSW.js
+-rw-rw-r--  1 runner runner   2112 Dec 27 15:19 sw.js
+```
+
+#### `grep -rnEi "TODO|FIXME|coming soon|not implemented|alert\(|confirm\(|prompt\(" src`
+
+```text
+src/components/ui/ConfirmDialog.tsx:54:              await onConfirm();
+src/components/ui/alert.tsx:21:function Alert({
+src/components/WelcomeModal.tsx:40:      setInstallPrompt(e as BeforeInstallPromptEvent);
+src/components/WelcomeModal.tsx:60:        setInstallPrompt(null);
+src/__tests__/no-stubs.test.ts:16:      if (/TODO|FIXME|coming soon|not implemented/i.test(line)) return true;
+```
+
+#### `grep -rnE "as any|@ts-ignore|dangerouslySetInnerHTML|parseFloat|toFixed|fetch\(|XMLHttpRequest|WebSocket|supabase|axios|console\.log" src`
+
+```text
+src/lib/__tests__/utils.test.ts:26:      getRandomValues: (arr: Uint8Array) => originalCrypto.getRandomValues(arr as any),
+src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+```
+
+### Final NOT VERIFIED
+
+- `npx playwright test --reporter=list` exited 1 before browser tests could run:
+  ```text
+  [WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  [WebServer]   - `__dirname` (vite.config.ts:74:25). Use `import.meta.dirname` instead
+  [WebServer] Set VITE_CONFIG_NATIVE_IGNORE_WARNING=true to suppress this warning.
+  Error: Cannot find module '/home/runner/work/Expense_Tracker/Expense_Tracker/src/lib/notifications.ts' imported from /home/runner/work/Expense_Tracker/Expense_Tracker/tests/notifications.test.mjs
+  ```
+  Browser offline/responsive behavior is NOT VERIFIED.
+- AUDIT-02 remediation is NOT VERIFIED because it is not attempted; dependency changes require user approval.
+- Manual QA is NOT VERIFIED.
+
+### Final status
+
+| ID | Severity | Status | Evidence / reason |
+|---|---|---|---|
+| AUDIT-01 | Medium | Fixed | Commit `8fd33f2`; `parseDecimalToMinor rejects inputs with more than two decimal places`. |
+| AUDIT-02 | High | Open | `npm audit --omit=dev` exits 1 and reports 14 vulnerabilities; remediation requires dependency-change approval. |
+| AUDIT-03 | Medium | Fixed | Commit `b102a5f017579401472b3415264f9c71998ff5`; exact integer allocation regression test. |
+| AUDIT-04 | Medium | Fixed | Commit `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`; exact settlement amount input regression test. |
 
 Verdict: **Not ready**.
