@@ -8,6 +8,8 @@
 | AUDIT-02 | High | Dependency security | package.json, package-lock.json | Open (2026-12-27 `npm audit --omit=dev` reports 14 vulnerabilities; dependency changes require approval) |
 | AUDIT-03 | Medium | Money allocation | src/domain/allocation.ts:28-42 | Fixed (commit: `b102a5f`, test: `allocateLargestRemainder > conserves a safe-integer total when proportional weights cause floating-point rounding`) |
 | AUDIT-04 | Medium | Settlement amount input | src/pages/SettleUp.tsx:53,155 | Fixed (commit: `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`, test: `formats safe-integer minor units for an amount input without losing a cent`) |
+| AUDIT-05 | Medium | WhatsApp reminder balance eligibility | src/lib/whatsapp.ts:190-196 | Open (continuation audit) |
+| AUDIT-06 | Medium | WhatsApp reminder confirmation | src/pages/Friends.tsx:143; src/components/person/PersonBalanceSummary.tsx:98 | Open (continuation audit) |
 
 ## Bugs
 
@@ -1606,6 +1608,38 @@ src/pages/Settings.tsx:166:    return parseFloat((bytes / Math.pow(k, i)).toFixe
 | AUDIT-04 | Medium | Fixed | Commit `ec221af78e8208e73f8c3ab3e80ca997e2a01b12`; regression test `formats safe-integer minor units for an amount input without losing a cent`. |
 
 Verdict: **Not ready**.
+
+## Continuation audit findings (2026-12-27)
+
+The prior audit history above is retained. The current checked-in summary reflects the current live dependency audit: AUDIT-02 remains Open because `npm audit --omit=dev` reports 14 vulnerabilities; no dependency changes were made. AUDIT-01, AUDIT-03, and AUDIT-04 remain Fixed with their original commits and regression evidence.
+
+### AUDIT-05: WhatsApp reminders can be sent for zero or negative balances
+- Severity: Medium.
+- Description: `sendWhatsAppReminder` opens a WhatsApp link whenever a phone number exists, even when the final pairwise balance is zero or negative. The generated text then says “All settled up” or “I owe you”, although the action is a reminder.
+- Reproduction: Call `sendWhatsAppReminder` with an expense where the friend owes nothing or is owed money; `openLink` is called and a reminder may be logged.
+- Root cause: The send path does not check `result.totalPending` before building/opening the link.
+- Impact: A reminder can be sent to a person who has no positive amount owed, including a message that says the current user owes them.
+- Regression test: `sendWhatsAppReminder does not open or log a reminder when the friend does not owe money` (to be run tests-first).
+- Fix/commit: Pending.
+
+### AUDIT-06: WhatsApp reminders are logged without send confirmation
+- Severity: Medium.
+- Description: Both reminder button call sites provide `askSent: () => true`, so `sendWhatsAppReminder` logs a reminder immediately after opening the `wa.me` URL whether or not the user sent the message.
+- Reproduction: Click a friend’s WhatsApp reminder button and do not send the opened message; inspect IndexedDB `reminders`. A row is still inserted.
+- Root cause: The UI stubs the `askSent` dependency with an unconditional positive result.
+- Impact: Reminder history can falsely claim a reminder was sent and can store a message snapshot that was never sent.
+- Regression test: `reminder is logged only after explicit user confirmation` (to be run tests-first).
+- Fix/commit: Pending.
+
+### Continuation check evidence
+
+The mandated Stage 1 checks were rerun before these findings were recorded. Their full raw output will be appended with the final verification transcript; the run at this point reported:
+- `npx tsc -b --noEmit`: exit 0, no output.
+- `npx eslint .`: exit 0, no output.
+- `npx knip; echo "knip exit: $?"`: exit 0 for the shell command, `knip exit: 1`; Knip reported unused/unlisted/unresolved items.
+- `npx vitest run --reporter=verbose`: 21 test files, 95 tests passed.
+- `npm run build; ls -la dist`: build completed and `dist` was listed.
+- Stub/risky-pattern grep searches completed; matches are retained in the final verification transcript.
 
 ### AUDIT-04 regression verification
 
